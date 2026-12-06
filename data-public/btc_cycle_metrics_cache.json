@@ -1,28 +1,28 @@
 {
-  "generated_at_utc": "2026-12-05T07:49:31.103932+00:00",
+  "generated_at_utc": "2026-12-06T07:37:14.533737+00:00",
   "current_cycle_halving_date": "2024-04-20",
-  "days_since_halving": 959,
+  "days_since_halving": 960,
   "btc": {
-    "price_usd_today": 44651.86,
+    "price_usd_today": 43855.77,
     "price_usd_on_current_halving": 60636.86,
-    "return_since_halving_pct": -26.36,
+    "return_since_halving_pct": -27.67,
     "return_since_halving_pct_2016_cycle_same_day": 517.08,
-    "return_vs_2016_cycle_pct": -543.44,
+    "return_vs_2016_cycle_pct": -544.75,
     "return_since_halving_pct_2020_cycle_same_day": 74.9,
-    "return_vs_2020_cycle_pct": -101.26,
+    "return_vs_2020_cycle_pct": -102.57,
     "data_ok": true
   },
   "eth": {
-    "price_usd_today": 1405.0,
+    "price_usd_today": 1394.37,
     "price_usd_on_current_halving": 3147.29,
-    "return_since_halving_pct": -55.36,
+    "return_since_halving_pct": -55.7,
     "return_since_halving_pct_2016_cycle_same_day": null,
     "return_vs_2016_cycle_pct": null,
     "return_since_halving_pct_2020_cycle_same_day": 479.73,
-    "return_vs_2020_cycle_pct": -535.09,
+    "return_vs_2020_cycle_pct": -535.43,
     "data_ok": true
   },
-  "btc_dominance_pct_today": 53.39877359203927,
+  "btc_dominance_pct_today": 52.80205546882196,
   "dxy_level": 104.9,
   "us10y_yield_pct": 5.02,
   "data_gap": false
