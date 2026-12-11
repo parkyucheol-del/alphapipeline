@@ -1,29 +1,29 @@
 {
-  "generated_at_utc": "2026-12-10T14:29:40.106345+00:00",
+  "generated_at_utc": "2026-12-11T15:10:06.729511+00:00",
   "current_cycle_halving_date": "2024-04-20",
-  "days_since_halving": 964,
+  "days_since_halving": 965,
   "btc": {
-    "price_usd_today": 48309.34,
+    "price_usd_today": 45885.4,
     "price_usd_on_current_halving": 60636.86,
-    "return_since_halving_pct": -20.33,
-    "return_since_halving_pct_2016_cycle_same_day": 517.08,
-    "return_vs_2016_cycle_pct": -537.41,
-    "return_since_halving_pct_2020_cycle_same_day": 74.9,
-    "return_vs_2020_cycle_pct": -95.23,
+    "return_since_halving_pct": -24.33,
+    "return_since_halving_pct_2016_cycle_same_day": 557.2,
+    "return_vs_2016_cycle_pct": -581.53,
+    "return_since_halving_pct_2020_cycle_same_day": 144.57,
+    "return_vs_2020_cycle_pct": -168.9,
     "data_ok": true
   },
   "eth": {
-    "price_usd_today": 1471.61,
+    "price_usd_today": 1418.62,
     "price_usd_on_current_halving": 3147.29,
-    "return_since_halving_pct": -53.24,
+    "return_since_halving_pct": -54.93,
     "return_since_halving_pct_2016_cycle_same_day": null,
     "return_vs_2016_cycle_pct": null,
     "return_since_halving_pct_2020_cycle_same_day": 479.73,
-    "return_vs_2020_cycle_pct": -532.97,
+    "return_vs_2020_cycle_pct": -534.66,
     "data_ok": true
   },
-  "btc_dominance_pct_today": 54.528479385275844,
-  "dxy_level": 105.08,
-  "us10y_yield_pct": 4.95,
+  "btc_dominance_pct_today": 53.81856424098309,
+  "dxy_level": 105.46,
+  "us10y_yield_pct": 4.88,
   "data_gap": false
 }
