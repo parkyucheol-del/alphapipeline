@@ -774,6 +774,108 @@ POLYMARKET_MISPRICING_OUTPUT_SCHEMA = {
     ],
 }
 
+POLYMARKET_SEARCH_OUTPUT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "success": {"type": "boolean"},
+        "generated_at": _TIMESTAMP_PAIR_SCHEMA,
+        "query": {"type": "string"},
+        "event_count": {"type": "integer"},
+        "total_matches_available": {"type": ["integer", "null"]},
+        "events": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "event_slug": {"type": ["string", "null"]},
+                    "title": {"type": ["string", "null"]},
+                    "volume_usd": {"type": ["number", "null"]},
+                    "end_date_utc": {"type": ["string", "null"]},
+                    "market_count": {"type": "integer"},
+                    "markets": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "market_slug": {"type": ["string", "null"]},
+                                "question": {"type": ["string", "null"]},
+                                "condition_id": {"type": ["string", "null"]},
+                                "outcomes": {
+                                    "type": ["array", "null"],
+                                    "items": {"type": "string"},
+                                },
+                                "outcome_prices": {
+                                    "type": ["array", "null"],
+                                    "items": {"type": ["number", "null"]},
+                                },
+                                "token_ids": {
+                                    "type": ["array", "null"],
+                                    "items": {"type": "string"},
+                                },
+                                "volume_usd": {"type": ["number", "null"]},
+                                "liquidity_usd": {"type": ["number", "null"]},
+                                "best_bid": {"type": ["number", "null"]},
+                                "best_ask": {"type": ["number", "null"]},
+                                "end_date_utc": {"type": ["string", "null"]},
+                            },
+                        },
+                    },
+                },
+                "required": ["market_count", "markets"],
+            },
+        },
+        "notice": {"type": "string"},
+    },
+    "required": ["success", "generated_at", "query", "event_count", "events", "notice"],
+}
+
+_TOKEN_SEARCH_TOKEN_REF_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "address": {"type": ["string", "null"]},
+        "symbol": {"type": ["string", "null"]},
+        "name": {"type": ["string", "null"]},
+        "decimals": {"type": ["integer", "null"]},
+    },
+}
+
+TOKEN_SEARCH_OUTPUT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "success": {"type": "boolean"},
+        "generated_at": _TIMESTAMP_PAIR_SCHEMA,
+        "query": {"type": "string"},
+        "network_filter": {"type": ["string", "null"]},
+        "result_count": {"type": "integer"},
+        "results": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "network": {"type": ["string", "null"]},
+                    "chain_id": {"type": ["integer", "null"]},
+                    "dex": {"type": ["string", "null"]},
+                    "pool_address": {"type": ["string", "null"]},
+                    "pool_name": {"type": ["string", "null"]},
+                    "base_token": _TOKEN_SEARCH_TOKEN_REF_SCHEMA,
+                    "quote_token": {
+                        "anyOf": [_TOKEN_SEARCH_TOKEN_REF_SCHEMA, {"type": "null"}],
+                    },
+                    "price_usd": {"type": ["number", "null"]},
+                    "liquidity_usd": {"type": ["number", "null"]},
+                    "volume_24h_usd": {"type": ["number", "null"]},
+                    "fdv_usd": {"type": ["number", "null"]},
+                    "market_cap_usd": {"type": ["number", "null"]},
+                    "pool_created_at": {"type": ["string", "null"]},
+                },
+                "required": ["base_token"],
+            },
+        },
+        "notice": {"type": "string"},
+    },
+    "required": ["success", "generated_at", "query", "result_count", "results", "notice"],
+}
+
 _HIP4_SIDE_SCHEMA = {
     "type": "object",
     "properties": {
@@ -1931,6 +2033,72 @@ _TOOLS: list[dict] = [
             "required": ["strikes"],
         },
         "output_schema": POLYMARKET_MISPRICING_OUTPUT_SCHEMA,
+        "annotations": _READ_ONLY_ANNOTATIONS,
+    },
+    {
+        "name": "prediction.polymarket_search",
+        "path": "/v1/prediction/polymarket-search",
+        "price_attr": "PRICE_POLYMARKET_SEARCH_USDC",
+        "description": (
+            "Keyword search over Polymarket events/markets (Gamma API full-text search) - "
+            "use this when you don't already know the event_slug/market_slug that every "
+            "other Polymarket tool here requires. Returns market_slug/event_slug/"
+            "condition_id/token_ids/outcomes/outcome_prices for active, unresolved markets "
+            "only. Approximate text matching, not exact - verify the returned question text "
+            "matches your intent before trading on it. Paid in USDC on Base."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Keyword(s) to search Polymarket event titles/descriptions for.",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Max events to return, 1-20 (default 5).",
+                },
+            },
+            "required": ["query"],
+        },
+        "output_schema": POLYMARKET_SEARCH_OUTPUT_SCHEMA,
+        "annotations": _READ_ONLY_ANNOTATIONS,
+    },
+    {
+        "name": "dex.token_search",
+        "path": "/v1/dex/token-search",
+        "price_attr": "PRICE_TOKEN_SEARCH_USDC",
+        "description": (
+            "Symbol/name search for DEX token and pool addresses (GeckoTerminal) - use "
+            "this when you only know a token's symbol or name and need its contract/pool "
+            "address for dex.liquidity_slippage or any security.* tool (token_risk, "
+            "contract_health_audit, token_prescreen, token_authenticity, token_diagnostic), "
+            "all of which require an address as input. Returns network, chain_id (when "
+            "mapped), pool_address, and base/quote token contract addresses/symbols/names, "
+            "sorted by liquidity_usd (descending), not search relevance - ticker symbols are "
+            "freely reusable on-chain and scam tokens routinely copy a popular name, so "
+            "always confirm base_token.address matches the project you mean before trusting "
+            "it. Paid in USDC on Base."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Symbol or name keyword(s) to search DEX pools for.",
+                },
+                "network": {
+                    "type": "string",
+                    "description": "Optional GeckoTerminal network slug (e.g. 'base', 'eth', 'bsc') to narrow the search to one chain. Omit to search across all chains.",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Max results to return, 1-20 (default 5).",
+                },
+            },
+            "required": ["query"],
+        },
+        "output_schema": TOKEN_SEARCH_OUTPUT_SCHEMA,
         "annotations": _READ_ONLY_ANNOTATIONS,
     },
     {

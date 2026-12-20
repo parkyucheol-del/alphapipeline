@@ -3397,6 +3397,234 @@ async def get_polymarket_mispricing(
     }
 
 
+_POLYMARKET_SEARCH_MAX_EVENTS = 20
+_POLYMARKET_SEARCH_MARKETS_PER_EVENT = 5
+_POLYMARKET_SEARCH_NOTICE = (
+    "Only active, unresolved markets are included (an event can stay 'active' while "
+    "individual markets inside it have already resolved - filtered here). Use "
+    "market_slug + outcome ('yes'/'no') with prediction.exit_capacity_audit, "
+    "prediction.order_split_guide, prediction.bid_ask_spread_pct, "
+    "prediction.orderbook_imbalance_ratio, prediction.liquidity_depth_after_haircut or "
+    "prediction.polymarket_fee_estimate - or event_slug with prediction.neg_risk_arbitrage "
+    "for multi-outcome baskets. Gamma API search is approximate full-text matching over "
+    "titles/descriptions, not exact - verify the question text matches your intent before "
+    "trading on it."
+)
+
+
+def _safe_float(v) -> float | None:
+    try:
+        if v is None:
+            return None
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+async def get_polymarket_search(query: str, limit: int = 5) -> dict:
+    """
+    키워드로 Polymarket 이벤트/마켓을 찾아 market_slug/event_slug/token_id를
+    돌려준다 - 다른 prediction.* Polymarket 툴(전부 slug나 token_id를 호출자가
+    이미 안다고 가정)의 "애초에 어떤 슬러그를 써야 할지 모른다"는 디스커버리
+    공백을 메운다. Gamma API의 /public-search(전문 검색)를 쓰고
+    (get_polymarket_public_search 참고), 마켓 레벨에서 다시 한번 active/closed를
+    걸러낸 뒤 거래량 내림차순으로 이벤트당 상위 N개만 남긴다. 새 업스트림
+    엔드포인트라 기존 캐시 재사용 없음.
+    GET /v1/prediction/polymarket-search가 사용한다 (main.py 참고).
+    """
+    if not query or not query.strip():
+        raise ValueError("query는 비어 있을 수 없습니다")
+    query = query.strip()
+    limit = max(1, min(int(limit), _POLYMARKET_SEARCH_MAX_EVENTS))
+
+    raw = await ds.get_polymarket_public_search(query, limit_per_type=max(limit * 3, 10))
+    pagination = raw.get("pagination") or {}
+
+    events_out = []
+    for ev in raw.get("events") or []:
+        markets_out = []
+        for m in ev.get("markets") or []:
+            if not m.get("active") or m.get("closed"):
+                continue
+            try:
+                outcomes = json.loads(m.get("outcomes") or "[]")
+            except (TypeError, ValueError):
+                outcomes = []
+            try:
+                token_ids = json.loads(m.get("clobTokenIds") or "[]")
+            except (TypeError, ValueError):
+                token_ids = []
+            outcome_prices = None
+            try:
+                raw_prices = json.loads(m.get("outcomePrices") or "null")
+                if raw_prices:
+                    outcome_prices = [_safe_float(p) for p in raw_prices]
+            except (TypeError, ValueError):
+                outcome_prices = None
+            markets_out.append(
+                {
+                    "market_slug": m.get("slug"),
+                    "question": m.get("question"),
+                    "condition_id": m.get("conditionId"),
+                    "outcomes": outcomes or None,
+                    "outcome_prices": outcome_prices,
+                    "token_ids": token_ids or None,
+                    "volume_usd": _safe_float(m.get("volume")),
+                    "liquidity_usd": _safe_float(m.get("liquidity")),
+                    "best_bid": _safe_float(m.get("bestBid")),
+                    "best_ask": _safe_float(m.get("bestAsk")),
+                    "end_date_utc": m.get("endDate"),
+                }
+            )
+        markets_out.sort(key=lambda row: row["volume_usd"] or 0, reverse=True)
+        markets_out = markets_out[:_POLYMARKET_SEARCH_MARKETS_PER_EVENT]
+        if not markets_out:
+            continue
+        events_out.append(
+            {
+                "event_slug": ev.get("slug"),
+                "title": ev.get("title"),
+                "volume_usd": _safe_float(ev.get("volume")),
+                "end_date_utc": ev.get("endDate"),
+                "market_count": len(markets_out),
+                "markets": markets_out,
+            }
+        )
+        if len(events_out) >= limit:
+            break
+
+    return {
+        "success": True,
+        "generated_at": _timestamp_now(),
+        "query": query,
+        "event_count": len(events_out),
+        "total_matches_available": pagination.get("totalResults"),
+        "events": events_out,
+        "notice": _POLYMARKET_SEARCH_NOTICE,
+    }
+
+
+_GECKOTERMINAL_NETWORK_TO_CHAIN_ID = {
+    v: k for k, v in _CHAIN_ID_TO_GECKOTERMINAL_NETWORK.items()
+}
+
+_TOKEN_SEARCH_MAX_RESULTS = 20
+
+_TOKEN_SEARCH_NOTICE = (
+    "GeckoTerminal DEX pool search (not Polymarket, not a CEX) - finds the "
+    "contract/pool addresses the other tools need when you only know a symbol or "
+    "name. Results are sorted by liquidity_usd (desc), not search relevance, to "
+    "surface the real pool first - ticker symbols are freely reusable on-chain and "
+    "scam tokens routinely copy a popular name, so always confirm base_token.address "
+    "matches the project you actually mean before trusting it. Use network + "
+    "base_token.address (or pool_address) with dex.liquidity_slippage directly. "
+    "chain_id is only set when network maps to one of the 7 chains this project's "
+    "security.* tools cover (Base, Ethereum, BSC, Polygon, Arbitrum, Optimism, "
+    "Avalanche) - when set, use chain_id + base_token.address with "
+    "security.token_risk, security.contract_health_audit, security.token_prescreen, "
+    "security.token_authenticity or security.token_diagnostic. price_usd/fdv_usd/"
+    "market_cap_usd/volume_24h_usd are as reported by GeckoTerminal for this one "
+    "pool, not an aggregate across all pools for the token."
+)
+
+
+async def get_token_search(query: str, network: str | None = None, limit: int = 5) -> dict:
+    """
+    심볼/이름 키워드로 DEX 풀을 검색해 토큰/풀 컨트랙트 주소를 찾는다. slug나
+    컨트랙트 주소를 이미 알아야 하는 다른 모든 security.*/dex.* 툴과 달리, 그
+    주소 자체를 모를 때 찾는 용도 (dex.token_search가 사용).
+
+    GeckoTerminal의 공개 /search/pools (무료, 키 불필요)를 그대로 쓴다 -
+    include=base_token,quote_token,dex로 토큰 심볼/이름/주소와 dex 이름까지
+    한 번에 받는다 (2026-12-20 실측 확인). 기본 응답 정렬은 검색 관련도이지
+    유동성 순이 아니라서, liquidity_usd 내림차순으로 재정렬해 반환한다 -
+    같은 티커를 쓰는 가짜/스팸 토큰이 흔하기 때문에 진짜 풀을 먼저 보여주기
+    위함이다 (그래도 base_token.address 확인은 호출자 책임 - notice 참고).
+    """
+    if not query or not query.strip():
+        raise ValueError("query는 비어 있을 수 없습니다")
+    query = query.strip()
+    limit = max(1, min(int(limit), _TOKEN_SEARCH_MAX_RESULTS))
+
+    raw = await ds.get_geckoterminal_pool_search(query, network, page=1)
+    data = raw.get("data") or []
+    included = raw.get("included") or []
+    included_by_key = {(item.get("type"), item.get("id")): item for item in included}
+
+    def _related(pool: dict, rel_name: str) -> dict | None:
+        rel = ((pool.get("relationships") or {}).get(rel_name) or {}).get("data")
+        if not rel:
+            return None
+        return included_by_key.get((rel.get("type"), rel.get("id")))
+
+    results = []
+    for pool in data:
+        attrs = pool.get("attributes") or {}
+        pool_address = attrs.get("address")
+        pool_id = pool.get("id") or ""
+        if pool_address and pool_id.endswith(f"_{pool_address}"):
+            pool_network = pool_id[: -(len(pool_address) + 1)]
+        else:
+            pool_network = network
+
+        base_token_obj = _related(pool, "base_token")
+        quote_token_obj = _related(pool, "quote_token")
+        if not base_token_obj:
+            continue
+        base_attrs = base_token_obj.get("attributes") or {}
+        quote_attrs = (quote_token_obj or {}).get("attributes") or {}
+
+        dex_obj = _related(pool, "dex")
+        dex_rel_data = ((pool.get("relationships") or {}).get("dex") or {}).get("data") or {}
+        dex_name = ((dex_obj or {}).get("attributes") or {}).get("name") or dex_rel_data.get("id")
+
+        volume_24h = _safe_float((attrs.get("volume_usd") or {}).get("h24"))
+
+        results.append({
+            "network": pool_network,
+            "chain_id": _GECKOTERMINAL_NETWORK_TO_CHAIN_ID.get(pool_network),
+            "dex": dex_name,
+            "pool_address": pool_address,
+            "pool_name": attrs.get("name"),
+            "base_token": {
+                "address": base_attrs.get("address"),
+                "symbol": base_attrs.get("symbol"),
+                "name": base_attrs.get("name"),
+                "decimals": base_attrs.get("decimals"),
+            },
+            "quote_token": (
+                {
+                    "address": quote_attrs.get("address"),
+                    "symbol": quote_attrs.get("symbol"),
+                    "name": quote_attrs.get("name"),
+                    "decimals": quote_attrs.get("decimals"),
+                }
+                if quote_token_obj
+                else None
+            ),
+            "price_usd": _safe_float(attrs.get("base_token_price_usd")),
+            "liquidity_usd": _safe_float(attrs.get("reserve_in_usd")),
+            "volume_24h_usd": volume_24h,
+            "fdv_usd": _safe_float(attrs.get("fdv_usd")),
+            "market_cap_usd": _safe_float(attrs.get("market_cap_usd")),
+            "pool_created_at": attrs.get("pool_created_at"),
+        })
+
+    results.sort(key=lambda row: row["liquidity_usd"] or 0, reverse=True)
+    results = results[:limit]
+
+    return {
+        "success": True,
+        "generated_at": _timestamp_now(),
+        "query": query,
+        "network_filter": network,
+        "result_count": len(results),
+        "results": results,
+        "notice": _TOKEN_SEARCH_NOTICE,
+    }
+
+
+
 # ============================================================================
 # prediction.hip4_snapshot (2026-09-28) - 예측시장 확장 Wave 2. Hyperliquid
 # 공식 HIP-4(outcome/prediction market) 무료 info API만 쓴다(인증/지갑 불필요).

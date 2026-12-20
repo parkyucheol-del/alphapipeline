@@ -508,6 +508,32 @@ async def get_geckoterminal_pools_for_token(network: str, token_address: str) ->
 HYPERLIQUID_INFO_URL = "https://api.hyperliquid.xyz/info"
 
 
+
+GECKOTERMINAL_SEARCH_POOLS_URL = "https://api.geckoterminal.com/api/v2/search/pools"
+
+
+async def get_geckoterminal_pool_search(query: str, network: str | None, page: int) -> dict:
+    """
+    GeckoTerminal\uc758 /search/pools - \uc2ec\ubcfc/\uc774\ub984 \ud0a4\uc6cc\ub4dc\ub85c \ud480\uc744 \uc804\ubb38(full-text)
+    \uac80\uc0c9\ud55c\ub2e4 (\uc608: query="PEPE"). network/token_address\ub97c \uc774\ubbf8 \uc54c\uc544\uc57c \ud558\ub294
+    get_geckoterminal_pool/get_geckoterminal_pools_for_token\uacfc \ub2ec\ub9ac, \ud1a0\ud070\uc758
+    \ucee8\ud2b8\ub799\ud2b8 \uc8fc\uc18c \uc790\uccb4\ub97c \ubaa8\ub97c \ub54c \ucc3e\ub294 \uc6a9\ub3c4 (dex.token_search\uac00 \uc0ac\uc6a9).
+    include=base_token,quote_token,dex\ub85c \uad00\uacc4 \ub370\uc774\ud130\uae4c\uc9c0 \ud55c \ubc88\uc5d0 \ubc1b\uc544\uc11c
+    \ud1a0\ud070 \uc2ec\ubcfc/\uc774\ub984/\uc8fc\uc18c\ub97c \ucd94\uac00 \ud638\ucd9c \uc5c6\uc774 \ubc14\ub85c \uc5bb\ub294\ub2e4 (2026-12-20 \uc2e4\uce21 \ud655\uc778).
+    network\uc744 \uc8fc\uba74 \ud574\ub2f9 \uccb4\uc778\uc73c\ub85c\ub9cc \uc88d\ud788\uace0, \uc0dd\ub7b5\ud558\uba74 \uc804\uccb4 \uccb4\uc778\uc744 \uac80\uc0c9\ud55c\ub2e4.
+    """
+    params: dict[str, str | int] = {
+        "query": query,
+        "include": "base_token,quote_token,dex",
+        "page": page,
+    }
+    if network:
+        params["network"] = network
+    async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+        r = await client.get(GECKOTERMINAL_SEARCH_POOLS_URL, params=params)
+        r.raise_for_status()
+        return r.json()
+
 async def get_hyperliquid_clearinghouse_state(address: str) -> dict:
     """
     Hyperliquid의 공식 무료 info API(clearinghouseState)를 호출한다.
@@ -580,6 +606,29 @@ async def get_polymarket_market(market_slug: str) -> dict:
     if not markets:
         raise ValueError(f"Polymarket에서 마켓 slug '{market_slug}'를 찾지 못했습니다")
     return markets[0] if isinstance(markets, list) else markets
+
+
+GAMMA_PUBLIC_SEARCH_URL = f"{GAMMA_API_BASE}/public-search"
+
+
+async def get_polymarket_public_search(query: str, limit_per_type: int) -> dict:
+    """
+    Polymarket Gamma API의 공개 전문(full-text) 검색(/public-search) - 이벤트
+    제목/설명을 키워드로 찾는다. slug를 이미 알아야 하는 get_polymarket_event/
+    get_polymarket_market과 달리, slug를 모를 때 찾는 용도 (prediction.
+    polymarket_search가 사용). events_status=active로 활성 이벤트만 받되,
+    이벤트 안의 개별 마켓은 이미 resolve됐을 수 있어 호출자가 다시 걸러야
+    한다. 응답은 {"events": [...], "pagination": {"hasMore", "totalResults"}}
+    형태 (2026-12-20 실측 확인 - /events/keyset처럼 next_cursor가 아니라
+    hasMore/totalResults임에 주의).
+    """
+    async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+        r = await client.get(
+            GAMMA_PUBLIC_SEARCH_URL,
+            params={"q": query, "limit_per_type": limit_per_type, "events_status": "active"},
+        )
+        r.raise_for_status()
+        return r.json()
 
 
 # ============================================================================

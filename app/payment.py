@@ -111,6 +111,8 @@ from app.schemas import (
     LIQUIDITY_DEPTH_AFTER_HAIRCUT_EXAMPLE,
     POLYMARKET_FEE_ESTIMATE_EXAMPLE,
     POLYMARKET_MISPRICING_EXAMPLE,
+    POLYMARKET_SEARCH_EXAMPLE,
+    TOKEN_SEARCH_EXAMPLE,
     FUNDING_APR_EXAMPLE,
     FUNDING_RATE_EXAMPLE,
     MARKET_SPOT_OHLCV_EXAMPLE,
@@ -155,6 +157,8 @@ from app.schemas import (
     PredictionLiquidityDepthAfterHaircutResponse,
     PredictionPolymarketFeeEstimateResponse,
     PredictionPolymarketMispricingResponse,
+    PredictionPolymarketSearchResponse,
+    DexTokenSearchResponse,
     PredictionHip4PriceLadderResponse,
     PredictionHip4SnapshotResponse,
     PredictionNegRiskArbitrageResponse,
@@ -456,6 +460,8 @@ def build_routes(
     # Polymarket용 internal_mispricing 확장.
     polymarket_fee_estimate_option = _payment_option(settings.PRICE_POLYMARKET_FEE_ESTIMATE_USDC)
     polymarket_mispricing_option = _payment_option(settings.PRICE_POLYMARKET_MISPRICING_USDC)
+    polymarket_search_option = _payment_option(settings.PRICE_POLYMARKET_SEARCH_USDC)
+    token_search_option = _payment_option(settings.PRICE_TOKEN_SEARCH_USDC)
 
     macro_dday_option = _payment_option(settings.PRICE_MACRO_DDAY_USDC)
     routes: dict[str, RouteConfig] = {
@@ -1438,6 +1444,72 @@ def build_routes(
             ),
             service_name="AlphaPipeline Polymarket Mispricing",
             tags=["prediction-market", "polymarket", "arbitrage", "pre-trade-signal"],
+        ),
+        "GET /v1/prediction/polymarket-search": _make_route_config(
+            accepts=[polymarket_search_option],
+            mime_type="application/json",
+            description=(
+                "Keyword search over Polymarket events/markets (Gamma API full-text search) - returns event_slug/market_slug/token_id/outcomes/prices for active, unresolved markets only. Use when you don't already know the slug needed by the other Polymarket tools. Approximate text matching, not exact. Paid in USDC on Base."
+            ),
+            resource=_resource_url("/v1/prediction/polymarket-search"),
+            extensions=_bazaar_extension(
+                input_example={"query": "bitcoin price december", "limit": 5},
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "query": {
+                            "type": "string",
+                            "description": "Keyword(s) to search Polymarket event titles/descriptions for.",
+                        },
+                        "limit": {
+                            "type": "integer",
+                            "description": "Max events to return, 1-20 (default 5).",
+                        },
+                    },
+                    "required": ["query"],
+                },
+                output_example=POLYMARKET_SEARCH_EXAMPLE,
+                output_schema=_inline_schema_defs(
+                    PredictionPolymarketSearchResponse.model_json_schema()
+                ),
+            ),
+            service_name="AlphaPipeline Polymarket Search",
+            tags=["prediction-market", "polymarket", "search", "discovery"],
+        ),
+        "GET /v1/dex/token-search": _make_route_config(
+            accepts=[token_search_option],
+            mime_type="application/json",
+            description=(
+                "Symbol/name search for DEX token and pool addresses (GeckoTerminal) - returns network, chain_id, pool_address and base/quote token contract addresses so you can feed them straight into dex.liquidity_slippage or security.* tools without already knowing the address. Sorted by liquidity (not search relevance) to surface the real pool over ticker-squatting scam tokens. Paid in USDC on Base."
+            ),
+            resource=_resource_url("/v1/dex/token-search"),
+            extensions=_bazaar_extension(
+                input_example={"query": "PEPE", "network": "base", "limit": 5},
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "query": {
+                            "type": "string",
+                            "description": "Symbol or name keyword(s) to search DEX pools for.",
+                        },
+                        "network": {
+                            "type": "string",
+                            "description": "Optional GeckoTerminal network slug (e.g. 'base', 'eth', 'bsc') to narrow the search to one chain. Omit to search across all chains.",
+                        },
+                        "limit": {
+                            "type": "integer",
+                            "description": "Max results to return, 1-20 (default 5).",
+                        },
+                    },
+                    "required": ["query"],
+                },
+                output_example=TOKEN_SEARCH_EXAMPLE,
+                output_schema=_inline_schema_defs(
+                    DexTokenSearchResponse.model_json_schema()
+                ),
+            ),
+            service_name="AlphaPipeline Token Search",
+            tags=["dex", "token", "search", "discovery"],
         ),
         "GET /v1/prediction/hip4-snapshot": _make_route_config(
             accepts=[hip4_snapshot_option],

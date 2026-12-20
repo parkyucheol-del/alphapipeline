@@ -1552,6 +1552,196 @@ POLYMARKET_MISPRICING_EXAMPLE = {
 }
 
 
+# ===== prediction.polymarket_search (2026-12-20) - Glama Completeness gap: a
+# keyword search/discovery tool so callers don't need to already know an
+# event_slug/market_slug before using the other Polymarket tools. =====
+class PolymarketSearchMarket(BaseModel):
+    market_slug: str | None = None
+    question: str | None = None
+    condition_id: str | None = None
+    outcomes: list[str] | None = Field(
+        default=None, description="Usually ['Yes', 'No'], parallel-indexed with outcome_prices/token_ids."
+    )
+    outcome_prices: list[float | None] | None = None
+    token_ids: list[str] | None = Field(
+        default=None, description="CLOB token IDs, parallel-indexed with outcomes."
+    )
+    volume_usd: float | None = None
+    liquidity_usd: float | None = None
+    best_bid: float | None = None
+    best_ask: float | None = None
+    end_date_utc: str | None = None
+
+
+class PolymarketSearchEvent(BaseModel):
+    event_slug: str | None = None
+    title: str | None = None
+    volume_usd: float | None = None
+    end_date_utc: str | None = None
+    market_count: int
+    markets: list[PolymarketSearchMarket]
+
+
+class PredictionPolymarketSearchResponse(BaseModel):
+    success: bool
+    generated_at: TimestampPair
+    query: str
+    event_count: int
+    total_matches_available: int | None = Field(
+        default=None, description="Gamma API's own total match count across all pages - usually far larger than event_count."
+    )
+    events: list[PolymarketSearchEvent]
+    notice: str
+
+
+POLYMARKET_SEARCH_EXAMPLE = {
+    "success": True,
+    "generated_at": {"utc": "2026-12-20T12:00:00Z", "kst": "2026-12-20 21:00:00 KST"},
+    "query": "bitcoin price december",
+    "event_count": 1,
+    "total_matches_available": 834,
+    "events": [
+        {
+            "event_slug": "what-price-will-bitcoin-hit-in-december-2026",
+            "title": "What price will Bitcoin hit in December 2026?",
+            "volume_usd": 10566365.12,
+            "end_date_utc": "2027-01-01T05:00:00Z",
+            "market_count": 2,
+            "markets": [
+                {
+                    "market_slug": "will-bitcoin-reach-95000-by-december-31-2026-from-june-8",
+                    "question": "Will Bitcoin reach $95,000 by December 31, 2026?",
+                    "condition_id": "0xacec7e5b90ccb1ac4c950e3aff18156d6ce1bb7b0c87c001a281279412dca784",
+                    "outcomes": ["Yes", "No"],
+                    "outcome_prices": [0.0015, 0.9985],
+                    "token_ids": [
+                        "37011650970792437921328530439273985710481032638212715110420998355785945483754",
+                        "101492056351751833920629364005167338435431925816936377971961169353021340085257",
+                    ],
+                    "volume_usd": 2404005.35,
+                    "liquidity_usd": 142495.75,
+                    "best_bid": 0.001,
+                    "best_ask": 0.002,
+                    "end_date_utc": "2027-01-01T05:00:00Z",
+                },
+                {
+                    "market_slug": "will-bitcoin-dip-to-60k-by-december-31-2026-from-june-8-887",
+                    "question": "Will Bitcoin dip to $60,000 by December 31, 2026?",
+                    "condition_id": "0xa157e53c8320fcd217eaa4ae32e1af69baa8a4268e8143b61961238f21a747d6",
+                    "outcomes": ["Yes", "No"],
+                    "outcome_prices": [1.0, 0.0],
+                    "token_ids": [
+                        "82701536399559950620636707741560958668163621404509157462083334619240092288417",
+                        "83305373320022434844236884673251973645009893895890167837183145588405400137299",
+                    ],
+                    "volume_usd": 137448.13,
+                    "liquidity_usd": None,
+                    "best_bid": 0.999,
+                    "best_ask": 1.0,
+                    "end_date_utc": "2027-01-01T05:00:00Z",
+                },
+            ],
+        }
+    ],
+    "notice": (
+        "Only active, unresolved markets are included (an event can stay 'active' while "
+        "individual markets inside it have already resolved - filtered here). Use "
+        "market_slug + outcome ('yes'/'no') with prediction.exit_capacity_audit, "
+        "prediction.order_split_guide, prediction.bid_ask_spread_pct, "
+        "prediction.orderbook_imbalance_ratio, prediction.liquidity_depth_after_haircut or "
+        "prediction.polymarket_fee_estimate - or event_slug with prediction.neg_risk_arbitrage "
+        "for multi-outcome baskets. Gamma API search is approximate full-text matching over "
+        "titles/descriptions, not exact - verify the question text matches your intent before "
+        "trading on it."
+    ),
+}
+
+
+class TokenSearchTokenRef(BaseModel):
+    address: str | None = None
+    symbol: str | None = None
+    name: str | None = None
+    decimals: int | None = None
+
+
+class TokenSearchResult(BaseModel):
+    network: str | None = Field(default=None, description="GeckoTerminal network slug (e.g. 'base', 'eth') - pass to dex.liquidity_slippage as-is.")
+    chain_id: int | None = Field(default=None, description="EVM chain id, only set for the 7 chains this project's security.* tools map (Base/Ethereum/BSC/Polygon/Arbitrum/Optimism/Avalanche).")
+    dex: str | None = None
+    pool_address: str | None = None
+    pool_name: str | None = None
+    base_token: TokenSearchTokenRef
+    quote_token: TokenSearchTokenRef | None = None
+    price_usd: float | None = None
+    liquidity_usd: float | None = None
+    volume_24h_usd: float | None = None
+    fdv_usd: float | None = None
+    market_cap_usd: float | None = None
+    pool_created_at: str | None = None
+
+
+class DexTokenSearchResponse(BaseModel):
+    success: bool
+    generated_at: TimestampPair
+    query: str
+    network_filter: str | None = Field(default=None, description="The network you passed in, or null if you searched across all chains.")
+    result_count: int
+    results: list[TokenSearchResult]
+    notice: str
+
+
+TOKEN_SEARCH_EXAMPLE = {
+    "success": True,
+    "generated_at": {"utc": "2026-12-20T12:00:00Z", "kst": "2026-12-20 21:00:00 KST"},
+    "query": "PEPE",
+    "network_filter": "base",
+    "result_count": 1,
+    "results": [
+        {
+            "network": "base",
+            "chain_id": 8453,
+            "dex": "Uniswap V3 (Base)",
+            "pool_address": "0xacb29927e1cc4b897807bdc2afa40cfb831feec2",
+            "pool_name": "PEPE / WETH 1%",
+            "base_token": {
+                "address": "0x52b492a33e447cdb854c7fc19f1e57e8bfa1777d",
+                "symbol": "PEPE",
+                "name": "Pepe",
+                "decimals": 18,
+            },
+            "quote_token": {
+                "address": "0x4200000000000000000000000000000000000006",
+                "symbol": "WETH",
+                "name": "Wrapped Ether",
+                "decimals": 18,
+            },
+            "price_usd": 0.0000041,
+            "liquidity_usd": 55592293.77,
+            "volume_24h_usd": 1245000.5,
+            "fdv_usd": 1685476919.28,
+            "market_cap_usd": 1713655619.58,
+            "pool_created_at": "2023-08-01T10:00:00Z",
+        }
+    ],
+    "notice": (
+        "GeckoTerminal DEX pool search (not Polymarket, not a CEX) - finds the "
+        "contract/pool addresses the other tools need when you only know a symbol or "
+        "name. Results are sorted by liquidity_usd (desc), not search relevance, to "
+        "surface the real pool first - ticker symbols are freely reusable on-chain and "
+        "scam tokens routinely copy a popular name, so always confirm base_token.address "
+        "matches the project you actually mean before trusting it. Use network + "
+        "base_token.address (or pool_address) with dex.liquidity_slippage directly. "
+        "chain_id is only set when network maps to one of the 7 chains this project's "
+        "security.* tools cover (Base, Ethereum, BSC, Polygon, Arbitrum, Optimism, "
+        "Avalanche) - when set, use chain_id + base_token.address with "
+        "security.token_risk, security.contract_health_audit, security.token_prescreen, "
+        "security.token_authenticity or security.token_diagnostic. price_usd/fdv_usd/"
+        "market_cap_usd/volume_24h_usd are as reported by GeckoTerminal for this one "
+        "pool, not an aggregate across all pools for the token."
+    ),
+}
+
+
 class Hip4Side(BaseModel):
     name: str = Field(description="Side label - usually 'Yes'/'No', sometimes a competitor's short name.")
     price: float | None = Field(

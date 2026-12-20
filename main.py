@@ -28,6 +28,8 @@ from app.logic import (
     get_liquidity_depth_after_haircut,
     get_polymarket_fee_estimate,
     get_polymarket_mispricing,
+    get_polymarket_search,
+    get_token_search,
     get_funding_apr_matrix,
     get_funding_rate,
     get_funding_rate_value,
@@ -81,6 +83,8 @@ from app.schemas import (
     PredictionLiquidityDepthAfterHaircutResponse,
     PredictionPolymarketFeeEstimateResponse,
     PredictionPolymarketMispricingResponse,
+    PredictionPolymarketSearchResponse,
+    DexTokenSearchResponse,
     PredictionHip4PriceLadderResponse,
     PredictionHip4SnapshotResponse,
     PredictionNegRiskArbitrageResponse,
@@ -169,6 +173,7 @@ _PRICE_DISPLAY_ORDER = [
     "/v1/security/token-authenticity",
     "/v1/security/token-diagnostic",
     "/v1/dex/liquidity-slippage",
+    "/v1/dex/token-search",
     "/v1/derivatives/whale-position-audit",
     "/v1/derivatives/funding-rate",
     "/v1/derivatives/funding-rate-value",
@@ -182,6 +187,7 @@ _PRICE_DISPLAY_ORDER = [
     "/v1/prediction/liquidity-depth-after-haircut",
     "/v1/prediction/polymarket-fee-estimate",
     "/v1/prediction/polymarket-mispricing",
+    "/v1/prediction/polymarket-search",
     "/v1/prediction/hip4-snapshot",
     "/v1/prediction/hip4-price-ladder",
     "/v1/prediction/hip4-price",
@@ -1438,6 +1444,80 @@ async def polymarket_mispricing_endpoint(
         return JSONResponse(content=data)
     except Exception as e:
         logger.exception("polymarket-mispricing 처리 실패")
+        return JSONResponse(status_code=502, content={"error": "upstream_error", "message": str(e)})
+
+
+@app.get(
+    "/v1/prediction/polymarket-search",
+    tags=["market"],
+    summary="Keyword search for Polymarket events/markets (Gamma API full-text search)",
+    description=(
+        "Use this when you don't already know a Polymarket event_slug/market_slug - every "
+        "other Polymarket tool here (neg_risk_arbitrage, exit_capacity_audit, "
+        "order_split_guide, bid_ask_spread_pct, orderbook_imbalance_ratio, "
+        "liquidity_depth_after_haircut, polymarket_fee_estimate, polymarket_mispricing) "
+        "requires one as input. Searches Polymarket's Gamma API full-text search over event "
+        "titles/descriptions, keeping only active, unresolved markets, and returns "
+        "market_slug/event_slug/condition_id/token_ids/outcomes/outcome_prices ready to feed "
+        "into those other tools. Approximate text matching, not exact - verify the returned "
+        "question text matches your intent before trading on it. Input: required `query` "
+        "keyword string, optional `limit` (max events to return, 1-20, default 5)."
+    ),
+    responses={
+        200: {"model": PredictionPolymarketSearchResponse, "description": "Matching active Polymarket events/markets"},
+        402: {"description": "x402 payment required"},
+        502: {"model": ErrorResponse, "description": "Upstream (Polymarket Gamma API) error"},
+    },
+)
+async def polymarket_search_endpoint(
+    query: str = Query(..., description="Keyword(s) to search Polymarket event titles/descriptions for."),
+    limit: int = Query(5, description="Max events to return, 1-20 (default 5)."),
+):
+    try:
+        data = await get_polymarket_search(query, limit=limit)
+        return JSONResponse(content=data)
+    except ValueError as e:
+        return JSONResponse(status_code=400, content={"error": "bad_request", "message": str(e)})
+    except Exception as e:
+        logger.exception("polymarket-search 처리 실패")
+        return JSONResponse(status_code=502, content={"error": "upstream_error", "message": str(e)})
+
+
+@app.get(
+    "/v1/dex/token-search",
+    tags=["market"],
+    summary="Symbol/name search for DEX token and pool addresses (GeckoTerminal)",
+    description=(
+        "Use this when you only know a token's symbol or name and need its contract/pool "
+        "address for dex.liquidity-slippage or any security.* endpoint (token-risk, "
+        "contract-health-audit, token-prescreen, token-authenticity, token-diagnostic) - all "
+        "of those require an address as input. Searches GeckoTerminal's full-text pool search "
+        "and returns network, chain_id (when mapped), pool_address, and base/quote token "
+        "contract addresses/symbols/names, sorted by liquidity_usd (descending) rather than "
+        "search relevance - ticker symbols are freely reusable on-chain and scam tokens "
+        "routinely copy a popular name, so always confirm base_token.address matches the "
+        "project you actually mean before trusting it. Input: required `query` keyword, "
+        "optional `network` (GeckoTerminal slug, e.g. base/eth/bsc, to narrow to one chain), "
+        "optional `limit` (max results, 1-20, default 5)."
+    ),
+    responses={
+        200: {"model": DexTokenSearchResponse, "description": "Matching DEX pools/tokens"},
+        402: {"description": "x402 payment required"},
+        502: {"model": ErrorResponse, "description": "Upstream (GeckoTerminal) error"},
+    },
+)
+async def token_search_endpoint(
+    query: str = Query(..., description="Symbol or name keyword(s) to search DEX pools for."),
+    network: str | None = Query(None, description="Optional GeckoTerminal network slug (e.g. base, eth, bsc) to narrow the search to one chain."),
+    limit: int = Query(5, description="Max results to return, 1-20 (default 5)."),
+):
+    try:
+        data = await get_token_search(query, network=network, limit=limit)
+        return JSONResponse(content=data)
+    except ValueError as e:
+        return JSONResponse(status_code=400, content={"error": "bad_request", "message": str(e)})
+    except Exception as e:
+        logger.exception("token-search 처리 실패")
         return JSONResponse(status_code=502, content={"error": "upstream_error", "message": str(e)})
 
 

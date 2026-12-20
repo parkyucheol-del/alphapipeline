@@ -37,7 +37,9 @@ directly against app/logic.py instead of going through x402 payment):
   26. get_liquidity_depth_after_haircut(token_id, ...)             -> app/logic.py: get_liquidity_depth_after_haircut
   27. get_polymarket_fee_estimate(shares, ...)                       -> app/logic.py: get_polymarket_fee_estimate
   28. get_polymarket_mispricing(strikes, ...)                        -> app/logic.py: get_polymarket_mispricing
+  29. get_polymarket_search(query, limit)                              -> app/logic.py: get_polymarket_search
   29. get_btc_risk_range()                                           -> app/logic.py: get_btc_risk_range
+  30. get_token_search(query, network, limit)                     -> app/logic.py: get_token_search
 
 Note (important, stated honestly):
   - This MCP server is a separate "distribution build" from the paid x402 HTTP
@@ -88,6 +90,8 @@ from app.logic import (
     get_liquidity_depth_after_haircut as _logic_liquidity_depth_after_haircut,
     get_polymarket_fee_estimate as _logic_polymarket_fee_estimate,
     get_polymarket_mispricing as _logic_polymarket_mispricing,
+    get_polymarket_search as _logic_polymarket_search,
+    get_token_search as _logic_token_search,
     get_oracle_gap as _logic_oracle_gap,
     get_oracle_gap_bp as _logic_oracle_gap_bp,
     get_orderbook_imbalance_ratio as _logic_orderbook_imbalance_ratio,
@@ -1097,6 +1101,69 @@ async def get_polymarket_mispricing(
             market_slugs=market_slugs,
             outcomes=outcomes,
         ),
+    )
+
+
+@mcp.tool(name="prediction.polymarket_search")
+async def get_polymarket_search(query: str, limit: int = 5) -> dict:
+    """
+    Keyword search over Polymarket events/markets (Gamma API full-text
+    search) - use this when you don't already know the event_slug/
+    market_slug that every other Polymarket tool here requires
+    (prediction.neg_risk_arbitrage, prediction.exit_capacity_audit,
+    prediction.order_split_guide, prediction.bid_ask_spread_pct,
+    prediction.orderbook_imbalance_ratio,
+    prediction.liquidity_depth_after_haircut,
+    prediction.polymarket_fee_estimate, prediction.polymarket_mispricing).
+    Returns market_slug/event_slug/condition_id/token_ids/outcomes/
+    outcome_prices for active, unresolved markets only (an event can stay
+    "active" while individual markets inside it have already resolved -
+    filtered out here). Approximate text matching, not exact - verify the
+    returned question text matches your intent before trading on it.
+
+    Args:
+        query: Keyword(s) to search Polymarket event titles/descriptions for.
+        limit: Max events to return, 1-20 (default 5).
+
+    Returns:
+        On success: {"success": true, "event_count", "events", ...}
+        On failure: {"success": false, "error": {"type", "message"}}
+    """
+    return await _safe_call(
+        "get_polymarket_search", _logic_polymarket_search(query, limit=limit)
+    )
+
+
+@mcp.tool(name="dex.token_search")
+async def get_token_search(query: str, network: str | None = None, limit: int = 5) -> dict:
+    """
+    Symbol/name search for DEX token and pool addresses (GeckoTerminal) -
+    use this when you only know a token's symbol or name and need its
+    contract/pool address for dex.liquidity_slippage or any security.*
+    tool (security.token_risk, security.contract_health_audit,
+    security.token_prescreen, security.token_authenticity,
+    security.token_diagnostic), all of which require an address as input.
+    Returns network, chain_id (when mapped to one of the 7 chains
+    security.* covers), pool_address, and base/quote token contract
+    addresses/symbols/names, sorted by liquidity_usd (descending), not
+    search relevance - ticker symbols are freely reusable on-chain and
+    scam tokens routinely copy a popular name, so always confirm
+    base_token.address matches the project you mean before trusting it.
+
+    Args:
+        query: Symbol or name keyword(s) to search DEX pools for.
+        network: Optional GeckoTerminal network slug (e.g. "base", "eth",
+            "bsc") to narrow the search to one chain. Omit to search
+            across all chains.
+        limit: Max results to return, 1-20 (default 5).
+
+    Returns:
+        On success: {"success": true, "result_count", "results", ...}
+        On failure: {"success": false, "error": {"type", "message"}}
+    """
+    return await _safe_call(
+        "get_token_search",
+        _logic_token_search(query, network=network, limit=limit),
     )
 
 

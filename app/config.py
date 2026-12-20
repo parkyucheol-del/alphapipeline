@@ -317,6 +317,17 @@ class Settings:
         os.getenv("PRICE_POLYMARKET_MISPRICING_USDC", "0.03")
     )
 
+    # 2026-12-20 Glama Completeness 갭 대응: Polymarket 이벤트/마켓을 slug 없이
+    # 키워드로 찾는 디스커버리 툴 (prediction.polymarket_search). 단순 검색+필터
+    # 한 번의 업스트림 호출이라 저가 티어 - market.spot_ohlcv/market.kimchi_alert
+    # 와 동급으로 책정.
+    PRICE_POLYMARKET_SEARCH_USDC: float = float(
+        os.getenv("PRICE_POLYMARKET_SEARCH_USDC", "0.01")
+    )
+    PRICE_TOKEN_SEARCH_USDC: float = float(
+        os.getenv("PRICE_TOKEN_SEARCH_USDC", "0.01")
+    )
+
     # Hyperliquid HIP-4 outcomeMeta/allMids 캐시 TTL(초, 2026-09-28). allMids는
     # 실시간 가격이라 너무 길면 신선도를 잃고, 너무 짧으면 Hyperliquid 무료 API를
     # 불필요하게 자주 때린다 - 짧게 잡아 실시간성 위주로 절충.
