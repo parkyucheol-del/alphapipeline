@@ -383,6 +383,38 @@ ORACLE_GAP_BP_OUTPUT_SCHEMA = {
     "required": ["generated_at", "coin", "elevated", "alert_threshold_bp", "data_source"],
 }
 
+MARKET_SPOT_OHLCV_OUTPUT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "generated_at": _TIMESTAMP_PAIR_SCHEMA,
+        "symbol": {"type": "string"},
+        "interval": {"type": ["string", "null"]},
+        "current_price_usd": {
+            "type": ["number", "null"],
+            "description": "Close price of the most recent candle (candles[-1].close) - not a separate live ticker call.",
+        },
+        "candle_count": {"type": ["integer", "null"]},
+        "candles": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "open_time": _TIMESTAMP_PAIR_SCHEMA,
+                    "open": {"type": "number"},
+                    "high": {"type": "number"},
+                    "low": {"type": "number"},
+                    "close": {"type": "number"},
+                    "volume": {"type": "number"},
+                },
+            },
+            "description": "Oldest-to-newest. Capped at 300 rows per request.",
+        },
+        "data_source": {"type": "string"},
+        "notice": {"type": ["string", "null"]},
+    },
+    "required": ["generated_at", "symbol", "data_source"],
+}
+
 FUNDING_APR_OUTPUT_SCHEMA = {
     "type": "object",
     "properties": {
@@ -2099,6 +2131,33 @@ _TOOLS: list[dict] = [
             "required": ["coin"],
         },
         "output_schema": ORACLE_GAP_BP_OUTPUT_SCHEMA,
+        "annotations": _READ_ONLY_ANNOTATIONS,
+    },
+    {
+        "name": "market.spot_ohlcv",
+        "path": "/v1/market/spot-ohlcv",
+        "price_attr": "PRICE_MARKET_SPOT_OHLCV_USDC",
+        "description": (
+            "Use this tool for a generic current price or recent OHLCV candle history "
+            "for ANY symbol - not just BTC (see risk.btc_range for BTC-specific long-run "
+            "backtested ranges, and market.cycle_compare for halving-cycle comparison). "
+            "Returns current_price_usd (the most recent candle's close) plus an "
+            "oldest-to-newest array of OHLCV candles. Data source is Bybit spot klines "
+            "(primary), falling back to Coinbase Exchange public candles if Bybit is "
+            "unavailable - check data_source. Binance is deliberately not used (this "
+            "server's shared Render IP has a documented history of 451/418 blocks from "
+            "Binance). Paid in USDC on Base."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "symbol": {"type": "string", "description": "Ticker symbol, e.g. BTC, ETH, or BTCUSDT."},
+                "interval": {"type": "string", "description": "One of '1h', '6h', '1d' (default '1d')."},
+                "limit": {"type": "integer", "description": "Max candles to return, 1-300 (default 100)."},
+            },
+            "required": ["symbol"],
+        },
+        "output_schema": MARKET_SPOT_OHLCV_OUTPUT_SCHEMA,
         "annotations": _READ_ONLY_ANNOTATIONS,
     },
     {

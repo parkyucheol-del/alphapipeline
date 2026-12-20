@@ -651,6 +651,63 @@ FUNDING_RATE_EXAMPLE = {
 }
 
 
+class SpotOhlcvCandle(BaseModel):
+    open_time: TimestampPair
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+
+
+class MarketSpotOhlcvResponse(BaseModel):
+    generated_at: TimestampPair
+    symbol: str
+    interval: Optional[str] = None
+    current_price_usd: Optional[float] = Field(
+        default=None,
+        description="Close price of the most recent candle (candles[-1].close) - not a separate live ticker call.",
+    )
+    candle_count: Optional[int] = None
+    candles: list[SpotOhlcvCandle] = Field(
+        default_factory=list,
+        description="Oldest-to-newest. Capped at 300 rows per request (Coinbase Exchange fallback's own limit).",
+    )
+    data_source: Optional[str] = None
+    notice: Optional[str] = None
+
+
+MARKET_SPOT_OHLCV_EXAMPLE = {
+    "generated_at": {"utc": "2026-12-20T09:00:00Z", "kst": "2026-12-20 18:00:00 KST"},
+    "symbol": "BTCUSDT",
+    "interval": "1d",
+    "current_price_usd": 46458.1,
+    "candle_count": 3,
+    "candles": [
+        {
+            "open_time": {"utc": "2026-12-18T00:00:00Z", "kst": "2026-12-18 09:00:00 KST"},
+            "open": 44839.1, "high": 46228.9, "low": 43821.8, "close": 45744.4, "volume": 21385.975336,
+        },
+        {
+            "open_time": {"utc": "2026-12-19T00:00:00Z", "kst": "2026-12-19 09:00:00 KST"},
+            "open": 45744.4, "high": 47483.4, "low": 45714.6, "close": 47076.1, "volume": 16981.464252,
+        },
+        {
+            "open_time": {"utc": "2026-12-20T00:00:00Z", "kst": "2026-12-20 09:00:00 KST"},
+            "open": 47076.1, "high": 47079.6, "low": 46143.1, "close": 46458.1, "volume": 5580.907631,
+        },
+    ],
+    "data_source": "bybit",
+    "notice": (
+        "candles are sorted oldest-to-newest. Data source is Bybit spot klines (primary), "
+        "falling back to Coinbase Exchange public candles if Bybit is unavailable - check "
+        "data_source. Binance is deliberately not used here (this server's shared Render IP "
+        "has a documented history of 451/418 blocks from Binance). limit is capped at 300 "
+        "regardless of the value requested, matching Coinbase Exchange's own per-request cap."
+    ),
+}
+
+
 # Hyperliquid 무기한선물의 mid가 oracle/mark에서 몇 bp 벌어졌는지 - 순수 계산값.
 # elevated는 고정 임계값 비교 결과일 뿐 "조작 판정"이 아니다(logic.py의
 # get_oracle_gap 참고).

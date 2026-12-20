@@ -93,6 +93,12 @@ class Settings:
     # kimchi-alert/dump-risk와 같은 분류)이라 기대치는 낮게 잡을 것.
     PRICE_CYCLE_COMPARE_USDC: float = float(os.getenv("PRICE_CYCLE_COMPARE_USDC", "0.01"))
 
+    # 2026-12-20 추가: 임의 심볼 현물 OHLCV 캔들(Bybit 1순위/Coinbase Exchange
+    # 폴백, 라이브 조회) - Glama Discovery score의 Completeness 지적(범용 가격/
+    # OHLC 히스토리 엔드포인트 부재) 대응. funding_rate/hip4_snapshot/oracle_gap와
+    # 같은 "단일 라이브 업스트림 호출 + 가벼운 가공" 기본 티어로 책정.
+    PRICE_MARKET_SPOT_OHLCV_USDC: float = float(os.getenv("PRICE_MARKET_SPOT_OHLCV_USDC", "0.01"))
+
     # ===== HIP-4 확률 급변 웹훅 이벤트 (2026-09-30 추가, EXPERIMENTAL) =====
     # app/events.py 모듈 docstring 참고. 기본값 False - dump-risk/kimchi-alert와
     # 같은 패턴으로, 실제 webhook.site 등으로 직접 동작을 검증하기 전까지는

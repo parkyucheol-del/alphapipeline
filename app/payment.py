@@ -113,6 +113,7 @@ from app.schemas import (
     POLYMARKET_MISPRICING_EXAMPLE,
     FUNDING_APR_EXAMPLE,
     FUNDING_RATE_EXAMPLE,
+    MARKET_SPOT_OHLCV_EXAMPLE,
     FUNDING_RATE_VALUE_EXAMPLE,
     HIP4_ALERTS_SUBSCRIBE_EXAMPLE,
     HIP4_MISPRICING_EXAMPLE,
@@ -137,6 +138,7 @@ from app.schemas import (
     DumpRiskResponse,
     FundingAprMatrixResponse,
     FundingRateResponse,
+    MarketSpotOhlcvResponse,
     FundingRateValueResponse,
     Hip4AlertsSubscribeResponse,
     Hip4PriceResponse,
@@ -423,6 +425,7 @@ def build_routes(
     token_prescreen_option = _payment_option(settings.PRICE_TOKEN_PRESCREEN_USDC)
     token_authenticity_option = _payment_option(settings.PRICE_TOKEN_AUTHENTICITY_USDC)
     funding_rate_option = _payment_option(settings.PRICE_FUNDING_RATE_USDC)
+    spot_ohlcv_option = _payment_option(settings.PRICE_MARKET_SPOT_OHLCV_USDC)
     funding_apr_option = _payment_option(settings.PRICE_FUNDING_APR_USDC)
     dex_slippage_option = _payment_option(settings.PRICE_DEX_SLIPPAGE_USDC)
     arb_spread_option = _payment_option(settings.PRICE_ARB_SPREAD_USDC)
@@ -712,6 +715,41 @@ def build_routes(
             ),
             service_name="AlphaPipeline Funding Rate",
             tags=["crypto", "derivatives", "funding-rate"],
+        ),
+        "GET /v1/market/spot-ohlcv": _make_route_config(
+            accepts=[spot_ohlcv_option],
+            mime_type="application/json",
+            description=(
+                "General-purpose spot price + OHLCV candle history for any symbol - "
+                "Bybit spot klines (primary), falling back to Coinbase Exchange public "
+                "candles. Paid in USDC on Base."
+            ),
+            resource=_resource_url("/v1/market/spot-ohlcv"),
+            extensions=_bazaar_extension(
+                input_example={"symbol": "BTC", "interval": "1d", "limit": 100},
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "symbol": {
+                            "type": "string",
+                            "description": "Ticker symbol, e.g. BTC, ETH, or BTCUSDT.",
+                        },
+                        "interval": {
+                            "type": "string",
+                            "description": "One of '1h', '6h', '1d' (default '1d').",
+                        },
+                        "limit": {
+                            "type": "integer",
+                            "description": "Max candles to return, 1-300 (default 100).",
+                        },
+                    },
+                    "required": ["symbol"],
+                },
+                output_example=MARKET_SPOT_OHLCV_EXAMPLE,
+                output_schema=_inline_schema_defs(MarketSpotOhlcvResponse.model_json_schema()),
+            ),
+            service_name="AlphaPipeline Spot OHLCV",
+            tags=["crypto", "market", "price", "ohlcv", "time-series"],
         ),
         "GET /v1/derivatives/funding-rate-value": _make_route_config(
             accepts=[funding_rate_value_option],

@@ -39,6 +39,12 @@ UPBIT_TICKER_URL = "https://api.upbit.com/v1/ticker"
 # 어차피 DUMP_RISK_ENABLED=false로 꺼져있어서 당장 급하지 않아 그대로 둔다.)
 BINANCE_TICKER_URL = "https://data-api.binance.vision/api/v3/ticker/price"
 BINANCE_24H_URL = "https://data-api.binance.vision/api/v3/ticker/24hr"
+# Bybit v5 공개 kline(캔들) - spot 카테고리. 인증 불필요, Render에서 지금까지
+# 차단 이력 없음(바이낸스 전용 이슈 - 위 BINANCE_TICKER_URL 주석 참고).
+BYBIT_KLINE_URL = "https://api.bybit.com/v5/market/kline"
+# Coinbase Exchange 공개 candles(OHLCV) - 인증 불필요, 최대 300개/요청.
+# Bybit 폴백용 - 이미 결제(CDP Facilitator)/시세조회 양쪽에 쓰고 있는 신뢰된 인프라.
+COINBASE_EXCHANGE_CANDLES_URL = "https://api.exchange.coinbase.com/products/{product_id}/candles"
 COINGECKO_SIMPLE_PRICE_URL = "https://api.coingecko.com/api/v3/simple/price"
 COINGECKO_COIN_DETAIL_URL = "https://api.coingecko.com/api/v3/coins/{coin_id}"
 COINBASE_SPOT_PRICE_URL = "https://api.coinbase.com/v2/prices/{base}-USD/spot"
@@ -132,6 +138,42 @@ async def get_binance_price_usdt(symbol: str) -> float:
 async def get_binance_24h_stats(symbol: str) -> dict:
     async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
         r = await client.get(BINANCE_24H_URL, params={"symbol": symbol})
+        r.raise_for_status()
+        return r.json()
+
+
+async def get_bybit_kline(symbol: str, interval: str, limit: int) -> dict:
+    """
+    Bybit v5 공개 kline(캔들) 조회 - category=spot 고정.
+    interval은 Bybit 분 단위 코드("60"=1h, "360"=6h, "D"=1d).
+    응답 result.list는 각 행이 [startTime_ms, open, high, low, close, volume, turnover],
+    최신순(내림차순) - 호출부(app/logic.py)에서 오래된순으로 뒤집는다.
+    """
+    async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+        r = await client.get(
+            BYBIT_KLINE_URL,
+            params={"category": "spot", "symbol": symbol, "interval": interval, "limit": limit},
+        )
+        r.raise_for_status()
+        data = r.json()
+        if data.get("retCode") != 0:
+            raise RuntimeError(f"Bybit kline error: {data.get('retMsg')}")
+        return data["result"]
+
+
+async def get_coinbase_candles(product_id: str, granularity: int) -> list:
+    """
+    Coinbase Exchange 공개 candles(OHLCV) 조회 - 인증 불필요, 최대 300개/요청.
+    응답 배열의 각 행은 [time(unix sec), low, high, open, close, volume], 최신순(내림차순).
+    get_bybit_kline 폴백용(바이낸스는 Render 공유 IP 차단 전례가 있어 제외 - 위
+    BINANCE_TICKER_URL 주석 참고).
+    """
+    async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+        r = await client.get(
+            COINBASE_EXCHANGE_CANDLES_URL.format(product_id=product_id),
+            params={"granularity": granularity},
+            headers={"User-Agent": "alphapipeline/1.0"},
+        )
         r.raise_for_status()
         return r.json()
 

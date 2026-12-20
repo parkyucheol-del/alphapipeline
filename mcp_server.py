@@ -82,6 +82,7 @@ from app.logic import (
     get_hip4_snapshot as _logic_hip4_snapshot,
     get_kimchi_alert as _logic_kimchi_alert,
     get_macro_calendar_dday as _logic_macro_calendar_dday,
+    get_market_spot_ohlcv as _logic_market_spot_ohlcv,
     get_neg_risk_arbitrage as _logic_neg_risk_arbitrage,
     get_bid_ask_spread_pct as _logic_bid_ask_spread_pct,
     get_liquidity_depth_after_haircut as _logic_liquidity_depth_after_haircut,
@@ -1183,6 +1184,37 @@ async def get_oracle_gap_bp(coin: str) -> dict:
         On failure: {"success": false, "error": {"type", "message"}}
     """
     return await _safe_call("get_oracle_gap_bp", _logic_oracle_gap_bp(coin))
+
+
+@mcp.tool(name="market.spot_ohlcv")
+async def get_market_spot_ohlcv(symbol: str, interval: str = "1d", limit: int = 100) -> dict:
+    """
+    General-purpose spot price + OHLCV candle history for ANY symbol - not just
+    BTC (see risk.btc_range for BTC-specific long-run backtested ranges, and
+    market.cycle_compare for halving-cycle comparison). Returns
+    current_price_usd (the most recent candle's close) plus an oldest-to-newest
+    array of OHLCV candles. Data source is Bybit spot klines (primary), falling
+    back to Coinbase Exchange public candles if Bybit is unavailable - always
+    check the response's data_source field. Binance is deliberately not used
+    (this server's shared Render IP has a documented history of 451/418 blocks
+    from Binance - see derivatives.funding_rate's notice for the same caveat).
+
+    Args:
+        symbol: e.g. "BTC", "ETH", or "BTCUSDT" (non-USDT symbols are
+            normalized to USDT pairs).
+        interval: One of "1h", "6h", "1d". Defaults to "1d".
+        limit: Max candles to return. Defaults to 100, capped at 300 (Coinbase
+            Exchange's own per-request limit).
+
+    Returns:
+        On success: {"success": true, "symbol", "interval", "current_price_usd",
+            "candle_count", "candles", "data_source", ...}
+        On failure: {"success": false, "error": {"type", "message"}}
+    """
+    return await _safe_call(
+        "get_market_spot_ohlcv",
+        _logic_market_spot_ohlcv(symbol, interval=interval, limit=limit),
+    )
 
 
 if __name__ == "__main__":

@@ -39,6 +39,7 @@ from app.logic import (
     get_macro_calendar_dday,
     get_neg_risk_arbitrage,
     get_oracle_gap,
+    get_market_spot_ohlcv,
     get_oracle_gap_bp,
     get_token_authenticity,
     get_token_diagnostic,
@@ -70,6 +71,7 @@ from app.schemas import (
     KimchiAlertResponse,
     MacroDdayResponse,
     MarkdownResponse,
+    MarketSpotOhlcvResponse,
     OracleGapBpResponse,
     OracleGapResponse,
     PredictionExitCapacityAuditResponse,
@@ -187,6 +189,7 @@ _PRICE_DISPLAY_ORDER = [
     "/v1/market/cycle-compare",
     "/v1/market/oracle-gap",
     "/v1/market/oracle-gap-bp",
+    "/v1/market/spot-ohlcv",
     "/v1/calendar/macro-dday",
     "/v1/tools/ai-markdown",
     "/v1/market/kimchi-alert",
@@ -832,6 +835,41 @@ async def oracle_gap_bp_endpoint(coin: str = Query(..., description="Hyperliquid
         return JSONResponse(status_code=400, content={"error": "bad_request", "message": str(e)})
     except Exception as e:
         logger.exception("oracle-gap-bp 처리 실패")
+        return JSONResponse(status_code=502, content={"error": "upstream_error", "message": str(e)})
+
+
+@app.get(
+    "/v1/market/spot-ohlcv",
+    tags=["market"],
+    summary="General-purpose spot price + OHLCV candle history (Bybit primary, Coinbase Exchange fallback)",
+    description=(
+        "Use this when you need a generic current price or recent OHLCV candle history "
+        "for ANY symbol - not just BTC (see risk.btc-range for BTC-specific long-run "
+        "backtested ranges, and market.cycle-compare for halving-cycle comparison). "
+        "Returns current_price_usd (the most recent candle's close) plus an oldest-to-"
+        "newest array of OHLCV candles. Data source is Bybit spot klines (primary), "
+        "falling back to Coinbase Exchange public candles if Bybit is unavailable - check "
+        "data_source. Binance is deliberately not used (this server's shared Render IP has "
+        "a documented history of 451/418 blocks from Binance). Input: required `symbol` "
+        "query parameter (e.g. BTC, ETH, or BTCUSDT), optional `interval` (one of '1h', "
+        "'6h', '1d' - default '1d') and `limit` (1-300, default 100)."
+    ),
+    responses={
+        200: {"model": MarketSpotOhlcvResponse, "description": "Spot price + OHLCV candle history"},
+        402: {"description": "x402 payment required"},
+        502: {"model": ErrorResponse, "description": "Upstream (Bybit/Coinbase Exchange) error"},
+    },
+)
+async def spot_ohlcv_endpoint(
+    symbol: str = Query(..., description="e.g. BTC, ETH, or BTCUSDT"),
+    interval: str = Query("1d", description="One of '1h', '6h', '1d' (default '1d')"),
+    limit: int = Query(100, description="Max candles to return, 1-300 (default 100)"),
+):
+    try:
+        data = await get_market_spot_ohlcv(symbol, interval=interval, limit=limit)
+        return JSONResponse(content=data)
+    except Exception as e:
+        logger.exception("spot-ohlcv 처리 실패")
         return JSONResponse(status_code=502, content={"error": "upstream_error", "message": str(e)})
 
 

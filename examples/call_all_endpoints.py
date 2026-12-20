@@ -6,7 +6,8 @@ AlphaPipeline의 모든 REST 엔드포인트를 한 번씩 순서대로 호출�
 확인하는 용도. 각 호출은 실제 x402 결제가 나가는 라이브 호출이므로(총
 합산 약 $0.31~0.36 수준(2026-10-18 저가 티어 3개+hip4-mispricing+order-split-guide+Phase 3 3종+
 polymarket-fee-estimate($0.01)+polymarket-mispricing($0.03) 추가로 소폭 증가) -
-무료 엔드포인트 3개 제외하고 나머지 단가 합),
+무료 엔드포인트 3개 제외하고 나머지 단가 합 - 2026-12-20 market.spot_ohlcv($0.01)
+추가로 소폭 증가, risk.btc_range($0.02)는 이 스크립트에 아직 미포함),
 실행 전에 그 점을 인지할 것.
 
 사용법:
@@ -256,6 +257,12 @@ ENDPOINTS: list[EndpointCall] = [
     ),
     EndpointCall(
         "market.oracle_gap_bp", "GET", "/v1/market/oracle-gap-bp", {"coin": "ETH"}
+    ),
+    EndpointCall(
+        "market.spot_ohlcv",
+        "GET",
+        "/v1/market/spot-ohlcv",
+        {"symbol": "BTC", "interval": "1d", "limit": 10},
     ),
     # --- 예측시장 (폴리마켓) - event_slug/market_slug는 만료될 수 있음, 상단 docstring 참고 ---
     EndpointCall(

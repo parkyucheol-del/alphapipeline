@@ -1413,6 +1413,114 @@ async def get_funding_rate(symbol: str) -> dict:
     }
 
 
+_SPOT_OHLCV_INTERVALS = {
+    # interval 문자열 -> (Bybit 분단위 코드, Coinbase Exchange granularity 초)
+    "1h": {"bybit": "60", "coinbase_granularity": 3600},
+    "6h": {"bybit": "360", "coinbase_granularity": 21600},
+    "1d": {"bybit": "D", "coinbase_granularity": 86400},
+}
+
+_SPOT_OHLCV_MAX_LIMIT = 300  # Coinbase Exchange candles의 요청당 상한에 맞춤
+
+_SPOT_OHLCV_NOTICE = (
+    "candles are sorted oldest-to-newest. Data source is Bybit spot klines (primary), "
+    "falling back to Coinbase Exchange public candles if Bybit is unavailable - check "
+    "data_source. Binance is deliberately not used here (this server's shared Render IP "
+    "has a documented history of 451/418 blocks from Binance - see "
+    "get_binance_price_usdt). limit is capped at 300 regardless of the value requested, "
+    "matching Coinbase Exchange's own per-request cap."
+)
+
+
+async def get_market_spot_ohlcv(symbol: str, interval: str = "1d", limit: int = 100) -> dict:
+    """
+    GET /v1/market/spot-ohlcv가 사용한다. 임의 심볼의 현물 OHLCV 캔들 히스토리를
+    Bybit(1순위)/Coinbase Exchange(폴백)로 조회한다 - risk.btc_range(Yahoo
+    Finance, BTC 전용 초장기 히스토리)와 달리 임의 심볼의 최근 캔들 조회가
+    목적이라 별도 데이터소스를 썼다. 바이낸스는 Render 공유 IP가 451/418로
+    차단된 전례가 있어(get_binance_price_usdt 주석 참고) 의도적으로 후보에서
+    제외했다.
+    """
+    interval = (interval or "1d").lower()
+    if interval not in _SPOT_OHLCV_INTERVALS:
+        return {
+            "generated_at": _timestamp_now(),
+            "symbol": (symbol or "").upper(),
+            "interval": interval,
+            "data_source": "none",
+            "notice": (
+                f"Unsupported interval '{interval}' - use one of "
+                f"{sorted(_SPOT_OHLCV_INTERVALS)}."
+            ),
+        }
+    limit = max(1, min(int(limit), _SPOT_OHLCV_MAX_LIMIT))
+    spec = _SPOT_OHLCV_INTERVALS[interval]
+    normalized = _normalize_futures_symbol(symbol)  # e.g. "BTC" -> "BTCUSDT" (Bybit spot도 동일 표기)
+    base = normalized.removesuffix("USDT")
+    product_id = f"{base}-USD"
+
+    candles = None
+    data_source = None
+    notice = _SPOT_OHLCV_NOTICE
+    try:
+        result = await ds.get_bybit_kline(normalized, spec["bybit"], limit)
+        rows = result.get("list") or []
+        candles = [
+            {
+                "open_time": _ms_epoch_to_timestamp_pair(row[0]),
+                "open": float(row[1]),
+                "high": float(row[2]),
+                "low": float(row[3]),
+                "close": float(row[4]),
+                "volume": float(row[5]),
+            }
+            for row in reversed(rows)  # Bybit는 최신순(내림차순) -> 오래된순으로 뒤집음
+        ]
+        data_source = "bybit"
+    except Exception as e:
+        logger.warning("Bybit kline 조회 실패, Coinbase Exchange로 폴백합니다: %s", e)
+        try:
+            rows = await ds.get_coinbase_candles(product_id, spec["coinbase_granularity"])
+            rows = (rows or [])[:limit]
+            candles = [
+                {
+                    "open_time": _ms_epoch_to_timestamp_pair(int(row[0]) * 1000),
+                    "open": float(row[3]),
+                    "high": float(row[2]),
+                    "low": float(row[1]),
+                    "close": float(row[4]),
+                    "volume": float(row[5]),
+                }
+                for row in reversed(rows)  # Coinbase도 최신순 -> 오래된순으로 뒤집음
+            ]
+            data_source = "coinbase"
+            notice = (
+                _SPOT_OHLCV_NOTICE
+                + " (Bybit lookup failed; using Coinbase Exchange fallback data.)"
+            )
+        except Exception as e2:
+            return {
+                "generated_at": _timestamp_now(),
+                "symbol": normalized,
+                "interval": interval,
+                "data_source": "none",
+                "notice": f"Both Bybit and Coinbase Exchange lookups failed: {e2}",
+            }
+
+    current_price_usd = candles[-1]["close"] if candles else None
+
+    return {
+        "generated_at": _timestamp_now(),
+        "symbol": normalized,
+        "interval": interval,
+        "current_price_usd": current_price_usd,
+        "candle_count": len(candles),
+        "candles": candles,
+        "data_source": data_source,
+        "notice": notice,
+    }
+
+
 _ORACLE_GAP_NOTICE = (
     "This is a single snapshot (no multi-minute trade-flow analysis) and elevated is "
     "a fixed-threshold boolean (abs(mid_oracle_gap_bp) >= alert_threshold_bp), not a "
