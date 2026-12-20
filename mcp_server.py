@@ -282,8 +282,8 @@ async def get_token_risk(chain_id: int, contract_address: str) -> dict:
     Use this right before entering a position on an unfamiliar or newly-listed
     token. Do NOT treat a null field as "safe" - it means that field could not
     be determined; check risk_level and risk_flags instead. This tool does not
-    cover LP lock/burn status - use get_contract_health_audit for that, or
-    get_token_diagnostic to get both in one call.
+    cover LP lock/burn status - use security.contract_health_audit for that, or
+    security.token_diagnostic to get both in one call.
 
     Args:
         chain_id: EVM chain id, e.g. 8453 for Base.
@@ -305,11 +305,11 @@ async def get_contract_health_audit(chain_id: int, contract_address: str) -> dic
     and top5_unlocked_holder_pct (top 5 non-locked holders summed, catches
     multi-wallet concentration the single-holder field misses), rolled up
     into a liquidity_health category (LOCKED / PARTIALLY_LOCKED / UNLOCKED /
-    NO_LP_DATA). A key rug-pull signal that get_token_risk does not cover.
+    NO_LP_DATA). A key rug-pull signal that security.token_risk does not cover.
 
     Use this to check whether a token's liquidity is locked, burned, or freely
     held by a single wallet before trusting it - complements, not replaces,
-    get_token_risk (honeypot/tax/mint checks). Deliberately does NOT include any
+    security.token_risk (honeypot/tax/mint checks). Deliberately does NOT include any
     qualitative "suspicious transaction" judgment, only GoPlus's own numbers, and
     has no fallback if GoPlus fails (Honeypot.is does not expose LP lock data).
 
@@ -330,14 +330,14 @@ async def get_contract_health_audit(chain_id: int, contract_address: str) -> dic
 @mcp.tool(name="security.token_diagnostic")
 async def get_token_diagnostic(chain_id: int, contract_address: str) -> dict:
     """
-    Bundles get_token_risk + get_contract_health_audit into one combined
+    Bundles security.token_risk + security.contract_health_audit into one combined
     diagnostic report (same GoPlus data, run in parallel, one upstream round
     trip), plus a deduped union of risk_flags. Does not compute a composite
     score/grade - every field is copied unchanged from the two underlying tools.
 
     Use this right before buying or swapping an unfamiliar token when you want
     both honeypot/tax risk AND LP lock/burn status in one call, instead of
-    calling get_token_risk and get_contract_health_audit separately. Do NOT
+    calling security.token_risk and security.contract_health_audit separately. Do NOT
     use it if you only need one of the two - call that single tool directly
     to save a round trip. Does not cover token unlock/vesting risk - use
     get_token_dump_risk separately for that.
@@ -390,7 +390,7 @@ async def get_funding_rate(symbol: str) -> dict:
 
     Use this when asked about funding rate levels or funding-rate arbitrage/carry
     trade opportunities. If you also need the trade annualized into an APR with
-    a carry-trade breakeven-days estimate, use get_funding_apr_matrix instead -
+    a carry-trade breakeven-days estimate, use derivatives.funding_apr_matrix instead -
     it already calls this internally, so calling both is redundant. Check the
     data_source field to see whether Bybit or the Binance fallback answered;
     predicted_rate equals funding_rate because neither exchange exposes a
@@ -418,7 +418,7 @@ async def get_funding_rate_value(symbol: str) -> dict:
     Cheap-tier thin wrapper around derivatives.funding_rate: same call, same
     cache, but trims the response to just the funding rate numbers (no
     mark/index price, no open_interest_usd). No new upstream call. Use this
-    instead of get_funding_rate when all you need is the raw funding rate
+    instead of derivatives.funding_rate when all you need is the raw funding rate
     value/percentage.
 
     Args:
@@ -439,8 +439,8 @@ async def get_funding_apr_matrix(symbol: str, assumed_round_trip_cost_pct: float
     Annualize a perpetual funding rate into APR + carry-trade breakeven days:
     evaluates a spot+perpetual cash-and-carry trade, tells you which side
     collects funding, and how many days of income recoups round-trip costs.
-    Pure calculation layer on top of get_funding_rate - no extra upstream call,
-    so prefer this over get_funding_rate whenever you need the APR/breakeven
+    Pure calculation layer on top of derivatives.funding_rate - no extra upstream call,
+    so prefer this over derivatives.funding_rate whenever you need the APR/breakeven
     view rather than the raw rate.
 
     Use this to evaluate a spot+perpetual carry trade. Does NOT account for
@@ -1172,7 +1172,7 @@ async def get_oracle_gap_bp(coin: str) -> dict:
     Cheap-tier thin wrapper around market.oracle_gap: same call, same cache,
     but trims the response to just the bp gap numbers and the elevated flag
     (no absolute mid/mark/oracle prices). No new upstream call. Use this
-    instead of get_oracle_gap when all you need is the gap size for a
+    instead of market.oracle_gap when all you need is the gap size for a
     threshold check.
 
     Args:
