@@ -1810,6 +1810,83 @@ CYCLE_COMPARE_EXAMPLE = {
 }
 
 
+# ===== risk.btc_range (2026-12-20, revised same day) - BTC 30d/90d 변동성
+# 기반 가격 범위, 2014년 이후 주간 워크포워드 백테스트로 검증됨. 180일 수평선은
+# 제외(백테스트 커버리지 69.3% < 목표 80% - claude/design-spec-2026-12-15-risk-
+# btc-range-endpoint.md 참고). REVISION: 원래 CoinMetrics Community API의
+# MVRV를 상태벡터+하방 리스크 계산에 썼으나, 그 API의 무료 데이터가 CC BY-NC
+# 4.0(비상업적 전용) 라이선스로 명시돼 있어 유료 API에 쓰기 부적절 - MVRV 의존
+# 필드(mvrv, mvrv_bucket, downside_risk_90d_*)를 전부 제거하고 Yahoo Finance
+# 가격만으로 재검증했다 (claude/compliance-2026-12-20-coinmetrics-commercial-
+# use.md 참고). cycle_compare와 같은 "일일 캐시 재서빙" 패턴 -
+# scripts/collect_risk_btc_range.py가 매일 1회 채워두는
+# data-public/risk_btc_range_cache.json을 그대로 읽는다. =====
+class BtcRangeHorizon(BaseModel):
+    horizon_days: int = Field(description="Forecast horizon in days (30 or 90 - 180d excluded, see notice)")
+    range_low_price: float = Field(description="Lower bound of the forecast price range, USD")
+    range_high_price: float = Field(description="Upper bound of the forecast price range, USD")
+    range_low_pct: float = Field(description="Lower bound as a return from spot price")
+    range_high_pct: float = Field(description="Upper bound as a return from spot price")
+    backtest_hit_rate_pct: float = Field(
+        description="Share of historical weekly backtest samples whose actual outcome fell inside this range"
+    )
+    backtest_sample_count: int = Field(description="Number of backtest samples underlying backtest_hit_rate_pct")
+
+
+class BtcRangeResponse(BaseModel):
+    generated_at: TimestampPair
+    cache_generated_at_utc: Optional[str] = Field(
+        default=None,
+        description="When the underlying daily cache was last refreshed - price/backtest figures can be up to ~24h stale.",
+    )
+    spot_price_usd: float
+    horizons: list[BtcRangeHorizon] = Field(description="30d and 90d forecast ranges (180d excluded, see notice)")
+    backtest_asof: str = Field(description="Date the backtest/cache was last refreshed")
+    data_source: str
+    notice: Optional[str] = None
+
+
+BTC_RANGE_EXAMPLE = {
+    "generated_at": {"utc": "2026-12-20T08:04:39Z", "kst": "2026-12-20 17:04:39 KST"},
+    "cache_generated_at_utc": "2026-12-20T08:04:39.821888+00:00",
+    "spot_price_usd": 46504.58,
+    "horizons": [
+        {
+            "horizon_days": 30,
+            "range_low_price": 33665.8,
+            "range_high_price": 67581.09,
+            "range_low_pct": -0.2763,
+            "range_high_pct": 0.4531,
+            "backtest_hit_rate_pct": 85.3,
+            "backtest_sample_count": 586,
+        },
+        {
+            "horizon_days": 90,
+            "range_low_price": 27483.11,
+            "range_high_price": 91886.46,
+            "range_low_pct": -0.4092,
+            "range_high_pct": 0.9758,
+            "backtest_hit_rate_pct": 80.8,
+            "backtest_sample_count": 568,
+        },
+    ],
+    "backtest_asof": "2026-12-20",
+    "data_source": "Yahoo Finance (BTC-USD daily close, full history); weekly walk-forward backtest since 2014",
+    "notice": (
+        "Backtest uses overlapping weekly samples since 2014 (BTC-USD's own history on Yahoo "
+        "Finance starts 2014-09-17) - roughly 45-50 statistically independent samples at the "
+        "90-day horizon, fewer at 30-day's shorter cadence. The price range's width is "
+        "calibrated (not a naive 80% normal interval) so BOTH horizons clear 80% actual "
+        "coverage in this backtest. Hit rates are the realized share of "
+        "outcomes that fell inside the stated range, not a theoretical confidence level. "
+        "180-day horizon omitted: backtested coverage (69.3%) fell short of the stated 80% "
+        "range target. MVRV-conditional downside-risk estimate removed 2026-12-20 - see "
+        "data_source for why. Pure re-serve of a cache file refreshed once daily - prices "
+        "can be up to ~24h stale."
+    ),
+}
+
+
 # ===== HIP-4 확률 급변 웹훅 이벤트 (2026-09-30 추가, EXPERIMENTAL) =====
 # app/events.py 모듈 docstring 참고 - 스펙이 아직 초안이라 필드가 나중에 바뀔 수 있다.
 class Hip4AlertsSubscribeRequest(BaseModel):

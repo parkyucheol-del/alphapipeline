@@ -97,6 +97,8 @@ from x402.server import x402ResourceServer
 
 from app.config import settings
 from app.schemas import (
+    BtcRangeResponse,
+    BTC_RANGE_EXAMPLE,
     ARB_SPREAD_EXAMPLE,
     CONTRACT_HEALTH_EXAMPLE,
     CYCLE_COMPARE_EXAMPLE,
@@ -438,6 +440,7 @@ def build_routes(
     hip4_price_ladder_option = _payment_option(settings.PRICE_HIP4_PRICE_LADDER_USDC)
     hip4_events_subscribe_option = _payment_option(settings.PRICE_HIP4_EVENTS_SUBSCRIBE_USDC)
     cycle_compare_option = _payment_option(settings.PRICE_CYCLE_COMPARE_USDC)
+    risk_btc_range_option = _payment_option(settings.PRICE_RISK_BTC_RANGE_USDC)
     oracle_gap_option = _payment_option(settings.PRICE_ORACLE_GAP_USDC)
 
     # 2026-10-18 저가 티어 실험 - app/config.py의 "2026-10-18 저가 티어" 섹션 참고.
@@ -1583,6 +1586,30 @@ def build_routes(
             ),
             service_name="AlphaPipeline BTC Cycle Compare",
             tags=["market", "bitcoin", "halving-cycle", "macro"],
+        ),
+        # 2026-12-20: risk.btc_range - cycle_compare와 같은 "일일 캐시 재서빙"
+        # 패턴(신규 업스트림 호출 없음). 가격은 아직 사용자 미확정 - PRICE_RISK_
+        # BTC_RANGE_USDC 주석(app/config.py) 참고. description은 반드시 ~450자
+        # 미만으로 유지할 것(2026-09-30 CDP 설명문 길이 제한 버그).
+        "GET /v1/risk/btc-range": _make_route_config(
+            accepts=[risk_btc_range_option],
+            mime_type="application/json",
+            description=(
+                "BTC 30d/90d volatility-based price range, each horizon's own backtested "
+                "hit rate (weekly walk-forward since 2014). 180d horizon excluded "
+                "(backtested coverage below target - see response notice). Derived from a "
+                "cache refreshed once daily - no new upstream call per request. No input "
+                "params. Paid in USDC on Base."
+            ),
+            resource=_resource_url("/v1/risk/btc-range"),
+            extensions=_bazaar_extension(
+                input_example={},
+                input_schema={"type": "object", "properties": {}, "required": []},
+                output_example=BTC_RANGE_EXAMPLE,
+                output_schema=_inline_schema_defs(BtcRangeResponse.model_json_schema()),
+            ),
+            service_name="AlphaPipeline BTC Risk Range",
+            tags=["market", "bitcoin", "risk", "forecast"],
         ),
     }
     if dump_risk_enabled:

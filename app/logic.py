@@ -3890,3 +3890,99 @@ async def get_btc_cycle_compare() -> dict:
         "data_source": "yahoo_finance+coingecko_global",
         "notice": _CYCLE_COMPARE_NOTICE,
     }
+
+
+# ============================================================================
+# risk.btc_range (2026-12-20, revised same day) - BTC 30d/90d 가격 범위
+# (변동성 기반). 다른 프로젝트("크립토 일일 분석" 대시보드)의
+# collect.py/analyze.py/backtest.py를 포팅 - 2014년 이후 주간 워크포워드
+# 백테스트(no look-ahead)로 실제 커버리지를 검증한 뒤 180일은 제외했다(커버리지
+# 69.3% < 목표 80% - claude/design-spec-2026-12-15-risk-btc-range-endpoint.md,
+# claude/session-log-2026-12-17-risk-btc-range-pipeline-ported-and-validated.md
+# 참고).
+#
+# REVISION (같은 날): 원래 상태벡터(drawdown, log(mvrv), 30일 수익률, RSI14,
+# 30일 변동성)와 MVRV 버킷 조건부 90일 하방 리스크는 CoinMetrics Community
+# API의 CapMVRVCur를 썼는데, 그 API 자체 문서가 무료 데이터를 CC BY-NC
+# 4.0(비상업적 전용) 라이선스라고 명시하고 있어 유료 API에 쓰기 부적절하다고
+# 판단 - MVRV 의존 필드를 전부 제거하고 Yahoo Finance 가격만으로 재검증했다
+# (claude/compliance-2026-12-20-coinmetrics-commercial-use.md 참고). 상태벡터는
+# 이제 4차원(drawdown, 30일 수익률, RSI14, 30일 변동성). MVRV 없이는 같은 폭
+# 공식(mu +/- 1.2816*sigma, 이론상 80% 정규구간)의 실측 커버리지가 76.8%/70.1%로
+# 떨어져서, 폭 배수를 1.6으로 보정(85.3%/80.8%로 양쪽 다 80% 이상) -
+# scripts/collect_risk_btc_range.py의 Z_MULT 주석 참고.
+#
+# cycle_compare와 같은 "파생 캐시 재서빙" 패턴: 신규 업스트림 호출 없음, 매일
+# 1회 GitHub Actions 크론(risk-btc-range-collect.yml)이 채워두는
+# data-public/risk_btc_range_cache.json을 그대로 읽기만 한다. pandas/numpy는
+# 그 수집 스크립트에서만 쓰고(워크포워드 분석 매칭에 필요) 배포되는 FastAPI
+# 앱 자체(requirements.txt)에는 추가하지 않았다.
+# ============================================================================
+
+_BTC_RANGE_CACHE_PATH = Path(__file__).resolve().parent.parent / "data-public" / "risk_btc_range_cache.json"
+
+_BTC_RANGE_NOTICE = (
+    "Backtest uses overlapping weekly samples since 2014 (BTC-USD's own history on Yahoo "
+    "Finance starts 2014-09-17) - roughly 45-50 statistically independent samples at the "
+    "90-day horizon, fewer at 30-day's shorter cadence. The price range's width is "
+    "calibrated (not a naive 80% normal interval) so BOTH horizons clear 80% actual "
+    "coverage in this backtest. Hit rates are the realized share of "
+    "outcomes that fell inside the stated range, not a theoretical confidence level. "
+    "180-day horizon omitted: backtested coverage (69.3%) fell short of the stated 80% "
+    "range target. MVRV-conditional downside-risk estimate removed 2026-12-20 - see "
+    "data_source for why. Pure re-serve of a cache file refreshed once daily - prices "
+    "can be up to ~24h stale."
+)
+
+
+async def get_btc_risk_range() -> dict:
+    """
+    BTC 30일/90일 변동성 기반 가격 범위(각 수평선 실제 백테스트 적중률 포함)를
+    돌려준다. GET /v1/risk/btc-range가 사용한다.
+
+    신규 업스트림 호출 없음 - scripts/collect_risk_btc_range.py가 매일 1회
+    채워두는 data-public/risk_btc_range_cache.json을 그대로 읽기만 한다
+    (cycle_compare와 같은 "파생 재사용, 신규 의존성 없음" 패턴).
+    """
+    if not _BTC_RANGE_CACHE_PATH.exists():
+        raise ValueError(
+            "risk_btc_range 캐시 파일이 없습니다 - "
+            "scripts/collect_risk_btc_range.py가 아직 한 번도 안 돌았거나 "
+            "GitHub Actions 크론(risk-btc-range-collect.yml)이 실패했습니다"
+        )
+
+    try:
+        cached = json.loads(_BTC_RANGE_CACHE_PATH.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        raise ValueError(f"risk_btc_range 캐시 파일을 읽지 못했습니다: {exc}") from exc
+
+    spot = cached.get("spot_price_usd")
+
+    def _price(pct):
+        if spot is None or pct is None:
+            return None
+        return round(spot * (1 + pct), 2)
+
+    horizons = []
+    for h_str, h in sorted(cached.get("horizons", {}).items(), key=lambda kv: int(kv[0])):
+        horizons.append({
+            "horizon_days": int(h_str),
+            "range_low_price": _price(h.get("range_low_pct")),
+            "range_high_price": _price(h.get("range_high_pct")),
+            "range_low_pct": h.get("range_low_pct"),
+            "range_high_pct": h.get("range_high_pct"),
+            "backtest_hit_rate_pct": h.get("hit_rate_pct"),
+            "backtest_sample_count": h.get("sample_count"),
+        })
+
+    return {
+        "generated_at": _timestamp_now(),
+        "cache_generated_at_utc": cached.get("generated_at_utc"),
+        "spot_price_usd": spot,
+        "horizons": horizons,
+        "backtest_asof": cached.get("asof_date"),
+        "data_source": cached.get(
+            "data_source", "Yahoo Finance (BTC-USD daily close, full history); weekly walk-forward backtest since 2014"
+        ),
+        "notice": _BTC_RANGE_NOTICE,
+    }

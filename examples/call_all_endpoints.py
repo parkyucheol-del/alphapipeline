@@ -180,6 +180,8 @@ ENDPOINTS: list[EndpointCall] = [
     EndpointCall("market.kimchi_alert", "GET", "/v1/market/kimchi-alert", {"symbol": "BTC"}),
     EndpointCall("calendar.macro_dday", "GET", "/v1/calendar/macro-dday"),
     EndpointCall("prediction.preview_slippage", "GET", "/v1/prediction/preview-slippage"),
+    # --- 시장 리스크 (2026-12-20 추가, 일일 캐시 재서빙 - cycle_compare와 동일 패턴) ---
+    EndpointCall("risk.btc_range", "GET", "/v1/risk/btc-range"),
     EndpointCall(
         "prediction.hip4_alerts_event_types", "GET", "/v1/prediction/hip4-alerts/event-types"
     ),

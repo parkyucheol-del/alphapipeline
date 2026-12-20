@@ -938,6 +938,37 @@ CYCLE_COMPARE_OUTPUT_SCHEMA = {
     "required": ["generated_at", "current_cycle_halving_date", "days_since_halving", "btc", "eth", "data_source"],
 }
 
+_BTC_RANGE_HORIZON_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "horizon_days": {"type": "integer"},
+        "range_low_price": {"type": "number"},
+        "range_high_price": {"type": "number"},
+        "range_low_pct": {"type": "number"},
+        "range_high_pct": {"type": "number"},
+        "backtest_hit_rate_pct": {"type": "number"},
+        "backtest_sample_count": {"type": "integer"},
+    },
+    "required": [
+        "horizon_days", "range_low_price", "range_high_price",
+        "range_low_pct", "range_high_pct", "backtest_hit_rate_pct", "backtest_sample_count",
+    ],
+}
+
+BTC_RANGE_OUTPUT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "generated_at": _TIMESTAMP_PAIR_SCHEMA,
+        "cache_generated_at_utc": {"type": ["string", "null"]},
+        "spot_price_usd": {"type": "number"},
+        "horizons": {"type": "array", "items": _BTC_RANGE_HORIZON_SCHEMA},
+        "backtest_asof": {"type": "string"},
+        "data_source": {"type": "string"},
+        "notice": {"type": ["string", "null"]},
+    },
+    "required": ["generated_at", "spot_price_usd", "horizons", "backtest_asof", "data_source"],
+}
+
 WHALE_AUDIT_OUTPUT_SCHEMA = {
     "type": "object",
     "properties": {
@@ -2010,6 +2041,22 @@ _TOOLS: list[dict] = [
         ),
         "input_schema": {"type": "object", "properties": {}, "required": []},
         "output_schema": CYCLE_COMPARE_OUTPUT_SCHEMA,
+        "annotations": _READ_ONLY_ANNOTATIONS,
+    },
+    {
+        "name": "risk.btc_range",
+        "path": "/v1/risk/btc-range",
+        "price_attr": "PRICE_RISK_BTC_RANGE_USDC",
+        "description": (
+            "Use this tool for a BTC price range over the next 30 and 90 days, each "
+            "backed by its own realized hit rate from a weekly walk-forward backtest "
+            "since 2014 (no look-ahead). Derived from a cache refreshed once daily, "
+            "so prices can be up to ~24h stale. 180-day horizon excluded (backtested "
+            "coverage fell short of target - see response notice). No input params. "
+            "Paid in USDC on Base."
+        ),
+        "input_schema": {"type": "object", "properties": {}, "required": []},
+        "output_schema": BTC_RANGE_OUTPUT_SCHEMA,
         "annotations": _READ_ONLY_ANNOTATIONS,
     },
     {

@@ -1,0 +1,52 @@
+name: risk-btc-range-collect
+
+# Daily cache refresh for risk.btc_range (2026-12-20). Same shape as
+# btc-cycle-metrics-collect.yml: this only needs to run once a day - the
+# weekly walk-forward backtest and the state-vector inputs (drawdown, mvrv,
+# RSI14, vol30) don't meaningfully change within a day, and CoinMetrics'
+# own daily series doesn't update faster than that either.
+#
+# Writes/overwrites data-public/risk_btc_range_cache.json (a derived
+# snapshot, not an append-only log) and commits it straight back to main.
+# No wallet secret needed - this job only reads public market data
+# (CoinMetrics Community API), same as the other data-public/ collectors.
+#
+# pandas/numpy are installed here only (the collector needs them for the
+# backtest's rolling/EWM/analog-matching math) - NOT added to
+# requirements.txt, since the deployed FastAPI app (app/logic.py:
+# get_btc_risk_range) only ever reads the JSON cache this job writes.
+
+on:
+  schedule:
+    # :23 past midnight UTC - distinct from :13 (stock-discrepancy, hourly)
+    # and :17 (btc-cycle-metrics, daily) so the three crons don't pile up.
+    - cron: "23 0 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install pandas numpy
+
+      - name: Run collector
+        run: python scripts/collect_risk_btc_range.py
+
+      - name: Commit updated cache file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data-public/risk_btc_range_cache.json
+          git diff --cached --quiet && echo "no changes to commit" && exit 0
+          git commit -m "data: daily risk-btc-range cache refresh"
+          git push

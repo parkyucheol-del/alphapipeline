@@ -7,7 +7,7 @@ Also the exact server Glama's automated Docker build test introspects for
 this listing's "Server" score, so its tool count should track app/mcp_server.py
 (the paid remote server) 1:1 even though calls here bypass payment entirely.
 
-28 tools provided (same coverage as the paid remote /mcp server, just called
+29 tools provided (same coverage as the paid remote /mcp server, just called
 directly against app/logic.py instead of going through x402 payment):
   1.  convert_to_markdown(url)                              -> app/markdown_tool.py: url_to_markdown
   2.  get_token_dump_risk(symbol)                            -> app/logic.py: get_symbol_dump_risk
@@ -37,6 +37,7 @@ directly against app/logic.py instead of going through x402 payment):
   26. get_liquidity_depth_after_haircut(token_id, ...)             -> app/logic.py: get_liquidity_depth_after_haircut
   27. get_polymarket_fee_estimate(shares, ...)                       -> app/logic.py: get_polymarket_fee_estimate
   28. get_polymarket_mispricing(strikes, ...)                        -> app/logic.py: get_polymarket_mispricing
+  29. get_btc_risk_range()                                           -> app/logic.py: get_btc_risk_range
 
 Note (important, stated honestly):
   - This MCP server is a separate "distribution build" from the paid x402 HTTP
@@ -68,6 +69,7 @@ from mcp.server.fastmcp import FastMCP
 from app.logic import (
     get_arb_spread_matrix as _logic_arb_spread_matrix,
     get_btc_cycle_compare as _logic_btc_cycle_compare,
+    get_btc_risk_range as _logic_btc_risk_range,
     get_contract_health_audit as _logic_contract_health_audit,
     get_dex_liquidity_slippage as _logic_dex_liquidity_slippage,
     get_exit_capacity_audit as _logic_exit_capacity_audit,
@@ -1113,6 +1115,23 @@ async def get_btc_cycle_compare() -> dict:
         On failure: {"success": false, "error": {"type", "message"}}
     """
     return await _safe_call("get_btc_cycle_compare", _logic_btc_cycle_compare())
+
+
+@mcp.tool(name="risk.btc_range")
+async def get_btc_risk_range() -> dict:
+    """
+    BTC price range over the next 30 and 90 days, each backed by its own
+    realized hit rate from a weekly walk-forward backtest since 2014 (no
+    look-ahead). Derived from a cache refreshed once daily (see
+    scripts/collect_risk_btc_range.py), so prices can be up to ~24h stale.
+    180-day horizon excluded (backtested coverage fell short of target -
+    see response notice). No input params.
+
+    Returns:
+        On success: {"success": true, "spot_price_usd", "horizons", ...}
+        On failure: {"success": false, "error": {"type", "message"}}
+    """
+    return await _safe_call("get_btc_risk_range", _logic_btc_risk_range())
 
 
 @mcp.tool(name="market.oracle_gap")

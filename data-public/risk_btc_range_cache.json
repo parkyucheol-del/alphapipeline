@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-20T08:04:39.821888+00:00",
+  "spot_price_usd": 46504.58,
+  "horizons": {
+    "30": {
+      "range_low_pct": -0.2763,
+      "range_high_pct": 0.4531,
+      "hit_rate_pct": 85.3,
+      "sample_count": 586
+    },
+    "90": {
+      "range_low_pct": -0.4092,
+      "range_high_pct": 0.9758,
+      "hit_rate_pct": 80.8,
+      "sample_count": 568
+    }
+  },
+  "asof_date": "2026-12-20",
+  "data_source": "Yahoo Finance (BTC-USD daily close, full history); weekly walk-forward backtest since 2014",
+  "data_ok": true
+}

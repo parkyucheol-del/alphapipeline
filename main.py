@@ -17,6 +17,7 @@ from app.scheduler import start_scheduler
 from app.logic import (
     get_arb_spread_matrix,
     get_btc_cycle_compare,
+    get_btc_risk_range,
     get_contract_health_audit,
     get_dex_liquidity_slippage,
     get_dump_risk,
@@ -52,6 +53,7 @@ from app.payment import ACTIVE_NETWORK, USE_CDP_FACILITATOR, build_resource_serv
 from app.events import cancel_subscription, create_subscription, list_event_types
 from app.schemas import (
     ArbSpreadResponse,
+    BtcRangeResponse,
     ContractHealthAuditResponse,
     CycleCompareResponse,
     DexSlippageResponse,
@@ -1576,6 +1578,34 @@ async def cycle_compare_endpoint():
         return JSONResponse(content=data)
     except Exception as e:
         logger.exception("cycle-compare 처리 실패")
+        return JSONResponse(status_code=502, content={"error": "upstream_error", "message": str(e)})
+
+
+@app.get(
+    "/v1/risk/btc-range",
+    tags=["market"],
+    summary="BTC 30d/90d backtested price range",
+    description=(
+        "Use this endpoint for a BTC price range over the next 30 and 90 days, each "
+        "backed by its own realized hit rate from a weekly walk-forward backtest since "
+        "2014 (no look-ahead). Reads from a daily-refreshed cache (no live upstream call "
+        "at request time). 180-day horizon deliberately excluded - its backtested "
+        "coverage fell short of the stated range target (see response `notice` field)."
+    ),
+    responses={
+        200: {"model": BtcRangeResponse, "description": "BTC 30d/90d price range"},
+        402: {"description": "x402 payment required"},
+        502: {"model": ErrorResponse, "description": "Upstream (cache read) error"},
+    },
+)
+async def btc_risk_range_endpoint():
+    _t0 = time.monotonic()
+    try:
+        data = await get_btc_risk_range()
+        data["latency_ms"] = round((time.monotonic() - _t0) * 1000)
+        return JSONResponse(content=data)
+    except Exception as e:
+        logger.exception("risk/btc-range 처리 실패")
         return JSONResponse(status_code=502, content={"error": "upstream_error", "message": str(e)})
 
 

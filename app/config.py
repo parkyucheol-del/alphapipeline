@@ -45,6 +45,11 @@ class Settings:
     PRICE_ARB_SPREAD_USDC: float = float(os.getenv("PRICE_ARB_SPREAD_USDC", "0.02"))
     PRICE_FUNDING_APR_USDC: float = float(os.getenv("PRICE_FUNDING_APR_USDC", "0.01"))
     PRICE_CONTRACT_HEALTH_USDC: float = float(os.getenv("PRICE_CONTRACT_HEALTH_USDC", "0.02"))
+    # 2026-12-20: risk.btc_range 가격은 사용자가 아직 확정하지 않음("잠깐 보류") -
+    # token_risk/contract_health_audit과 같은 $0.02 티어로 임시 책정. 사용자가
+    # 확정하면 이 주석 지우고 .env/기본값만 바꾸면 됨 (claude/design-spec-2026-
+    # 12-15-risk-btc-range-endpoint.md 참고).
+    PRICE_RISK_BTC_RANGE_USDC: float = float(os.getenv("PRICE_RISK_BTC_RANGE_USDC", "0.02"))
     PRICE_WHALE_AUDIT_USDC: float = float(os.getenv("PRICE_WHALE_AUDIT_USDC", "0.02"))
     PRICE_TOKEN_DIAGNOSTIC_USDC: float = float(os.getenv("PRICE_TOKEN_DIAGNOSTIC_USDC", "0.03"))
     # 2026-10-11 추가: 도그푸딩 피드백(유동성+LP락만 보는 저가 1차 스크리닝 티어)에서
