@@ -1,0 +1,32 @@
+name: Publish to official MCP Registry
+
+# Windows의 애플리케이션 제어 정책(Smart App Control 등)이 로컬 PC에서
+# mcp-publisher.exe 실행 자체를 차단하는 문제를 우회하기 위한 워크플로우.
+# GitHub의 ubuntu-latest 러너에서 OIDC로 인증하므로 로컬 바이너리 실행이나
+# 토큰 관리가 전혀 필요 없음 (2026-12-20 추가).
+#
+# 사용법: GitHub 저장소 Actions 탭 -> 이 워크플로우 선택 -> "Run workflow"
+# 버튼 클릭. server.json의 version 필드를 올린 커밋을 먼저 push한 뒤 실행할 것.
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  id-token: write   # mcp-publisher의 GitHub OIDC 인증에 필요
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install mcp-publisher
+        run: |
+          curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
+
+      - name: Login (GitHub OIDC)
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish server.json
+        run: ./mcp-publisher publish
