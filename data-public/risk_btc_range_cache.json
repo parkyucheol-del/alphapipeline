@@ -1,21 +1,21 @@
 {
-  "generated_at_utc": "2026-12-30T06:49:43.203923+00:00",
-  "spot_price_usd": 48609.66,
+  "generated_at_utc": "2026-12-31T06:49:51.666375+00:00",
+  "spot_price_usd": 51048.57,
   "horizons": {
     "30": {
-      "range_low_pct": -0.2846,
-      "range_high_pct": 0.4679,
+      "range_low_pct": -0.2899,
+      "range_high_pct": 0.4787,
       "hit_rate_pct": 85.3,
       "sample_count": 587
     },
     "90": {
-      "range_low_pct": -0.4217,
-      "range_high_pct": 1.0082,
+      "range_low_pct": -0.4291,
+      "range_high_pct": 1.0338,
       "hit_rate_pct": 80.5,
       "sample_count": 570
     }
   },
-  "asof_date": "2026-12-30",
+  "asof_date": "2026-12-31",
   "data_source": "Yahoo Finance (BTC-USD daily close, full history); weekly walk-forward backtest since 2014",
   "data_ok": true
 }
