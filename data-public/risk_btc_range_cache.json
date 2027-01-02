@@ -1,21 +1,21 @@
 {
-  "generated_at_utc": "2027-01-01T07:14:50.141683+00:00",
-  "spot_price_usd": 49296.38,
+  "generated_at_utc": "2027-01-02T06:46:11.515775+00:00",
+  "spot_price_usd": 46844.69,
   "horizons": {
     "30": {
-      "range_low_pct": -0.2871,
-      "range_high_pct": 0.4729,
+      "range_low_pct": -0.2893,
+      "range_high_pct": 0.4775,
       "hit_rate_pct": 85.4,
       "sample_count": 588
     },
     "90": {
-      "range_low_pct": -0.4254,
-      "range_high_pct": 1.0194,
+      "range_low_pct": -0.4285,
+      "range_high_pct": 1.0303,
       "hit_rate_pct": 80.5,
       "sample_count": 570
     }
   },
-  "asof_date": "2027-01-01",
+  "asof_date": "2027-01-02",
   "data_source": "Yahoo Finance (BTC-USD daily close, full history); weekly walk-forward backtest since 2014",
   "data_ok": true
 }
